@@ -1,0 +1,148 @@
+# Build & test tự động trên GitHub (repo công khai → miễn phí).
+# - test:    cargo test (Linux)
+# - android: APK (ký bằng khoá tạm sinh mỗi lần build → cài bản mới cần gỡ bản cũ)
+# - ios:     IPA CHƯA KÝ → tự ký & cài bằng Sideloadly/AltStore với Apple ID của bạn
+# - windows: app desktop + công cụ phân tích (zip)
+# Bản build mới nhất được đăng ở Release "latest-build".
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DX_VERSION: v0.7.10
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test (không gồm app giao diện)
+        run: cargo test --workspace --exclude badminton-app --exclude badminton-cli --exclude vision
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Cài dx (Dioxus CLI chính thức)
+        run: |
+          curl -sSL -o dx.tar.gz "https://github.com/DioxusLabs/dioxus/releases/download/${DX_VERSION}/dx-x86_64-unknown-linux-gnu.tar.gz"
+          curl -sSL -o dx.sha256 "https://github.com/DioxusLabs/dioxus/releases/download/${DX_VERSION}/dx-x86_64-unknown-linux-gnu.sha256"
+          echo "$(cut -d' ' -f1 dx.sha256)  dx.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf dx.tar.gz -C "$HOME/.local/bin" && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build APK
+        working-directory: apps/app
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          dx bundle --android --release --no-default-features --features mobile \
+            --target aarch64-linux-android --package-types apk --out-dir "$GITHUB_WORKSPACE/dist"
+          ls -la "$GITHUB_WORKSPACE/dist"
+      - name: Ký APK (khoá tạm)
+        run: |
+          APK=$(ls dist/*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore tmp.jks -alias app -keyalg RSA -keysize 2048 -validity 3650 \
+            -storepass android -keypass android -dname "CN=Badminton AI"
+          "$BT/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks tmp.jks --ks-pass pass:android --out BadmintonAI.apk aligned.apk
+          "$BT/apksigner" verify BadmintonAI.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: BadmintonAI.apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - name: Cài dx
+        run: |
+          curl -sSL -o dx.tar.gz "https://github.com/DioxusLabs/dioxus/releases/download/${DX_VERSION}/dx-aarch64-apple-darwin.tar.gz"
+          curl -sSL -o dx.sha256 "https://github.com/DioxusLabs/dioxus/releases/download/${DX_VERSION}/dx-aarch64-apple-darwin.sha256"
+          echo "$(cut -d' ' -f1 dx.sha256)  dx.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf dx.tar.gz -C "$HOME/.local/bin" && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build .app (chưa ký)
+        working-directory: apps/app
+        run: |
+          dx bundle --ios --release --no-default-features --features mobile \
+            --target aarch64-apple-ios --package-types ios --out-dir "$GITHUB_WORKSPACE/dist"
+          ls -la "$GITHUB_WORKSPACE/dist"
+      - name: Đóng gói IPA chưa ký
+        run: |
+          APP=$(find dist -maxdepth 2 -name "*.app" -type d | head -1)
+          test -n "$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry BadmintonAI-unsigned.ipa Payload
+          ls -la BadmintonAI-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa-unsigned
+          path: BadmintonAI-unsigned.ipa
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build app + công cụ phân tích (GPU DirectML)
+        run: |
+          cargo build --release -p badminton-app
+          cargo build --release -p badminton-cli --features directml
+      - name: Đóng gói
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item target/release/badminton-app.exe, target/release/badminton.exe pkg/
+          Get-ChildItem target/release -Filter *.dll | Copy-Item -Destination pkg/
+          Copy-Item scripts/download_models.ps1 pkg/
+          @"
+          Badminton AI cho Windows
+          1. Chạy download_models.ps1 một lần (tải model phân tích ~150MB vào thư mục models).
+          2. Mở badminton-app.exe.
+          Cần ffmpeg trong PATH để phân tích video.
+          "@ | Out-File -Encoding utf8 pkg/HUONG-DAN.txt
+          Compress-Archive -Path pkg/* -DestinationPath BadmintonAI-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: BadmintonAI-windows.zip
+
+  release:
+    needs: [test, android, ios, windows]
+    if: always() && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Đăng bản build mới nhất
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -R out
+          gh release view latest-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create latest-build -R "$GITHUB_REPOSITORY" --prerelease --title "Bản build mới nhất" \
+              --notes "Tự động build từ nhánh main. Android: cài APK. iOS: ký & cài IPA bằng Sideloadly/AltStore. Windows: giải nén zip."
+          FILES=$(find out -type f \( -name "*.apk" -o -name "*.ipa" -o -name "*.zip" \))
+          test -n "$FILES" && gh release upload latest-build $FILES -R "$GITHUB_REPOSITORY" --clobber

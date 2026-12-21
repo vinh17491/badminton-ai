@@ -1,0 +1,24 @@
+[application]
+name = "Badminton AI"
+
+[bundle]
+identifier = "dev.badmintonai.app"
+publisher = "Badminton AI"
+
+# Quyền dùng chung Android + iOS (dx tự chuyển thành khai báo của từng nền tảng)
+[permissions]
+camera = { description = "Quay video trận cầu lông để xem lại và phân tích di chuyển." }
+microphone = { description = "Ghi âm thanh cùng video trận đấu." }
+local-network = { description = "Tìm bạn bè cùng WiFi để đồng bộ trận đấu, ảnh và ELO — không qua server." }
+photos = { access = "read", description = "Chọn video trận đấu đã quay để thêm vào trận." }
+
+[android]
+min_sdk = 26
+
+[android.permissions]
+"android.permission.ACCESS_NETWORK_STATE" = { description = "Biết máy đang nối WiFi để đồng bộ." }
+"android.permission.ACCESS_WIFI_STATE" = { description = "Tìm bạn bè cùng WiFi." }
+"android.permission.CHANGE_WIFI_MULTICAST_STATE" = { description = "Nhận lời chào của máy bạn bè trong WiFi." }
+
+[ios]
+deployment_target = "15.0"
