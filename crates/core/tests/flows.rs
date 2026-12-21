@@ -456,3 +456,76 @@ fn friendly_doubles_with_referee_owner() {
     assert_eq!(m.phase, Phase::Confirmed);
     assert!(m.elo.is_empty(), "giao hữu không tính ELO");
 }
+
+/// Trận đôi xếp hạng: ELO tính theo trung bình đội, cả 4 người có mắt xích riêng; trận thứ hai
+/// đội mạnh hơn (trung bình cao hơn) thua → mất nhiều điểm hơn trận đầu.
+#[test]
+fn ranked_doubles_team_average() {
+    let (mut p1, mut log) = Actor::new("P1");
+    let mut others = Vec::new();
+    for n in ["P2", "P3", "P4"] {
+        let (mut p, lp) = Actor::new(n);
+        log.extend(lp);
+        befriend(&mut p1, &mut p, &mut log);
+        others.push(p);
+    }
+    let ids: Vec<_> = std::iter::once(p1.acc()).chain(others.iter().map(|p| p.acc())).collect();
+    let play = |mid: &str, team_a_wins: bool, p1: &mut Actor, others: &mut Vec<Actor>, log: &mut Vec<Event>| {
+        log.push(p1.ev(Body::MatchCreated {
+            match_id: mid.into(),
+            kind: Kind::Doubles,
+            ranked: true,
+            mode: Mode::Referee,
+            format: Format::bwf(Kind::Doubles),
+            invited: ids[1..].to_vec(),
+            owner_plays: true,
+        }));
+        for p in others.iter_mut() {
+            log.push(p.ev(Body::InviteAccepted { match_id: mid.into() }));
+        }
+        log.push(p1.ev(Body::TeamsSet {
+            match_id: mid.into(),
+            team_a: vec![ids[0], ids[1]],
+            team_b: vec![ids[2], ids[3]],
+            first_server: Team::A,
+            server_player: 0,
+            receiver_player: 0,
+        }));
+        log.push(p1.ev(Body::MatchStarted { match_id: mid.into() }));
+        let (games, winner) =
+            if team_a_wins { (vec![(21, 15), (21, 17)], Team::A) } else { (vec![(15, 21), (17, 21)], Team::B) };
+        log.push(p1.ev(Body::MatchFinished { match_id: mid.into(), result: MatchResult { games, winner, rallies: None } }));
+        for a in std::iter::once(&mut *p1).chain(others.iter_mut()) {
+            let s = State::build(log.iter());
+            let h = s.head(&a.acc(), Kind::Doubles, &Ruleset::v1());
+            let b = Body::ResultConfirmed {
+                match_id: mid.into(),
+                result_rev: s.matches[mid].result_rev,
+                based_on: h.last.cloned(),
+                rating: h.rating,
+                games: h.games,
+                ruleset: 1,
+            };
+            log.push(a.ev(b));
+        }
+    };
+    play("dd1", true, &mut p1, &mut others, &mut log);
+    let s = State::build(log.iter());
+    assert_eq!(s.matches["dd1"].phase, Phase::Settled);
+    let d: Vec<i32> = ids.iter().map(|i| s.matches["dd1"].elo[i].delta).collect();
+    assert_eq!(d, vec![20, 20, -20, -20]);
+
+    // Trận 2: đội A (TB 1220) thua đội B (TB 1180) → khớp rating::settle.
+    play("dd2", false, &mut p1, &mut others, &mut log);
+    let s = State::build(log.iter());
+    let m = &s.matches["dd2"];
+    assert_eq!(m.phase, Phase::Settled);
+    let e = |r| rating::Entry { rating: r, games: 1 };
+    let (ca, cb) = rating::settle(&Ruleset::v1(), &[e(1220), e(1220)], &[e(1180), e(1180)], false);
+    let got: Vec<i32> = ids.iter().map(|i| m.elo[i].delta).collect();
+    assert_eq!(got, vec![ca[0].delta, ca[1].delta, cb[0].delta, cb[1].delta]);
+    assert!(ca[0].delta < -20, "đội mạnh hơn thua phải mất nhiều hơn 20: {}", ca[0].delta);
+    // Bảng đơn không bị ảnh hưởng.
+    assert_eq!(s.head(&ids[0], Kind::Singles, &Ruleset::v1()).rating, 1200);
+    assert_eq!(s.head(&ids[0], Kind::Doubles, &Ruleset::v1()).rating, 1220 + ca[0].delta);
+}

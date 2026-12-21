@@ -16,7 +16,9 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] Công cụ `calibrate`: thao tác chuột/phím thật có mượt không.
 - [ ] Hạn mức build macOS miễn phí của GitHub Actions hiện tại (repo công khai: được cho là không giới hạn phút).
 
-- [ ] APK/IPA từ CI cài và chạy được trên điện thoại thật; WebView có mở camera qua `<input capture>` không.
+- [x] APK/IPA mở được trên máy ảo (CI). - [ ] Trên điện thoại thật; WebView có mở camera/chọn video qua `<input type=file capture>` không.
+- [ ] Android: multicast lock đã thêm — kiểm chứng hai điện thoại Android tự thấy nhau.
+- [ ] Phân tích video dài (cả trận 40 phút ≈ 40+ phút GPU, CPU lâu hơn nhiều) — cần cho chọn đoạn hoặc chạy tiếp sau khi tắt.
 - [ ] iPhone: UDP broadcast bị iOS chặn (cần quyền multicast của Apple) → cần Bonjour (NWBrowser) hoặc dùng nhập IP.
 - [ ] Khoá ký Android cố định: lưu trong GitHub Secrets (chủ dự án cần tự đặt hoặc cho phép) để cài bản mới không phải gỡ bản cũ.
 

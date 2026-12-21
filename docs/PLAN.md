@@ -41,23 +41,24 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | A | Tài khoản 12 từ, khoá thiết bị, kết bạn, nhật ký sự kiện ký số, phòng chờ, xác nhận/tranh chấp/sửa kết quả, sổ ELO chuỗi, quyền xem (`crates/core`) | ✅ Xong · 14 test |
 | A' | Lưu SQLite + ảnh theo nội dung (`crates/store`), đồng bộ LAN có mã hoá + lọc quyền xem (`crates/sync`) | ✅ Xong · 4 test (mô phỏng 4 máy) |
 | B | Luật BWF đơn/đôi, hoàn tác, xoay vòng giao cầu đôi, đổi sân (`crates/scoring`) | ✅ Xong · 6 test |
-| C | Gợi ý ảnh đáng lưu `badminton suggest` + chọn ảnh + hỏi xoá video + bộ sưu tập | ✅ Xong (chưa chạy trọn trong app với video thật) |
+| C | Gợi ý ảnh đáng lưu `badminton suggest` + chọn ảnh + hỏi xoá video + bộ sưu tập | ✅ Chạy trọn trong app với video mẫu |
 | C2 | Máy trạng thái chống chạy AI khi quay (`core::activity`) + phân tích ở tiến trình riêng | ✅ Xong · 3 test |
 | D | App Dioxus: tạo tài khoản, bạn bè quanh đây, phòng chờ, xếp đội, bấm điểm, quay/nhập tỷ số, xác nhận, ELO, bảng tin + cảm xúc (nhấn giữ 0.5s) + bình luận, xếp hạng, hồ sơ, sổ ELO, phân tích, chọn ảnh | ✅ Desktop chạy thật (2 bản app, 1 máy) |
-| E | Android (APK qua CI) | ✅ CI build xanh (APK 17MB, arm64) · chưa cài thử trên máy thật |
+| E | Android (APK qua CI) | ✅ Build + mở được trên máy ảo Android 13 (CI) · chưa thử máy thật |
 | F | Model nhẹ trên điện thoại, đo thời gian và nhiệt độ thật | Chưa |
-| G | iOS (IPA chưa ký qua CI + Sideloadly) | ✅ CI build xanh (IPA 3.6MB) · chưa cài thử trên iPhone |
+| G | iOS (IPA chưa ký qua CI + Sideloadly) | ✅ Build + mở được trên iPhone Simulator (CI) · chưa thử iPhone thật |
 | Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 
 ## 4. Trạng thái code (2026-12-22)
 
-**Xong:** 10 crate + app, 60 test pass. Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
+**Xong:** 10 crate + app, 55 test pass (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
 
 **Hạn chế đã biết:**
 - Chưa test video iPhone thật; chưa đo sai số vị trí (mục tiêu < 30cm); đánh đôi chưa test video thật.
-- Android/iOS: mới build qua CI, **chưa cài thử trên máy thật**. Nút "Quay" dùng ô chọn file có `capture` (mở camera của hệ điều hành) — chưa kiểm chứng trên WebView Android/iOS.
+- Android/iOS: mở được trên máy ảo, **chưa cài thử trên máy thật**. Nút "Quay" dùng ô chọn file có `capture` (mở camera của hệ điều hành) — chưa kiểm chứng trên WebView Android/iOS.
 - iOS chặn broadcast/multicast nếu không có quyền đặc biệt của Apple → trên iPhone có thể không tự thấy nhau; dùng "Kết nối bằng địa chỉ IP" (cần thêm Bonjour sau).
 - APK ký bằng khoá tạm mỗi lần build → cài bản mới phải gỡ bản cũ (mất dữ liệu trên máy đó; khôi phục bằng 12 từ + đồng bộ từ bạn bè).
+- Bấm 4 góc sân và nhấn giữ thả cảm xúc chưa kiểm chứng bằng chuột thật.
 - 12 từ khôi phục lưu dạng chữ thường trong SQLite của app (chưa dùng Keychain/Keystore).
 - Sửa kết quả SAU khi đã tính ELO (mục 11.2) chưa làm — hiện kết quả bị khoá hẳn.
 - Chưa có thu hồi thiết bị trong giao diện (đã có trong lõi).

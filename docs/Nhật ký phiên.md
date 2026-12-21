@@ -9,6 +9,32 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-22 — Phiên 3 (kiểm thử toàn bộ, sửa lỗi)
+**Đã kiểm chứng (chạy thật)**
+- 55 test tự động pass (trước ghi 60 là đếm sai; thêm test trận đôi xếp hạng + test đọc movement.json).
+- Bản Windows tải từ Release: mở được, công cụ phân tích chạy GPU (DirectML) từ thư mục giải nén.
+- Khôi phục tài khoản bằng 12 từ trên "máy mới" → lịch sử trận, ELO, bình luận tự đồng bộ về qua mạng nội bộ.
+- Laptop trạm phân tích: chọn file video → phân tích GPU (30s video ≈ 36s) → chọn ảnh gợi ý → lưu 6 ảnh → hỏi "Xoá video / Tiếp tục chọn ảnh" → xoá: file gốc của người dùng vẫn giữ, thư mục tạm dọn sạch, bảng di chuyển + bộ sưu tập hiển thị.
+- Máy ảo Android 13 và iPhone Simulator (CI): app mở, giao diện đúng.
+
+**Lỗi tìm thấy và đã sửa**
+1. Bảng di chuyển luôn hiện "Không đủ dữ liệu" (so "Measured" nhưng file ghi "measured").
+2. Trận đôi bị phân tích như trận đơn (thiếu `--doubles`).
+3. Laptop trạm phân tích không chọn được video khi video đã gắn trên điện thoại → thêm nút "Chọn file video trên máy này" (trùng vân tay thì chỉ liên kết).
+4. Tắt app sau khi phân tích mà chưa chọn ảnh → mất trình chọn ảnh → giờ mở lại vẫn chọn tiếp.
+5. Chú thích ảnh "nhanh nhất 6.4 m/s" mâu thuẫn bảng "5.0 m/s" → dùng đúng số của bảng.
+6. Hộp chọn file Windows không nhận `.mov` (iPhone) → thêm .mov/.m4v/.mkv/.avi/.3gp.
+7. Bản Windows thiếu ffmpeg → script tải model tải luôn ffmpeg (LGPL, BtbN); app báo rõ nếu thiếu model/ffmpeg.
+8. Thông báo "cửa sổ sẽ mở" sai khi đã có góc sân.
+9. Android: giữ WifiManager.MulticastLock để nhận gói tìm máy (chưa kiểm chứng trên máy thật).
+
+**Chưa kiểm chứng được**
+- Bấm 4 góc sân bằng chuột thật (cửa sổ minifb không điều khiển được ở chế độ nền).
+- Nhấn giữ 0.5s để chọn cảm xúc (cần thao tác chuột thật).
+- Camera/chọn video trong WebView Android/iOS, đồng bộ WiFi giữa điện thoại thật.
+
+---
+
 ## 2026-12-22 — Phiên 2 (tự động hoá tới app hoàn chỉnh)
 **Đã làm**
 - A0: ELO số nguyên tất định (bảng tra 81 giá trị, nội suy số nguyên), bộ luật v1.

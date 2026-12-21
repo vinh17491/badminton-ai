@@ -15,4 +15,4 @@ App chưa lên App Store. Cách cài miễn phí: tự ký bằng Apple ID của
 - Apple ID miễn phí: app hết hạn sau **7 ngày** → mở Sideloadly và cài lại (dữ liệu vẫn giữ nếu dùng cùng Apple ID).
 - Lần đầu mở, iPhone hỏi quyền **Mạng cục bộ** → chọn Cho phép, nếu không sẽ không đồng bộ được với bạn bè.
 - Nếu không tự thấy máy bạn bè: vào tab **Bạn bè → Kết nối bằng địa chỉ IP**, nhập địa chỉ hiển thị trên máy kia.
-- Phân tích video chưa chạy trên điện thoại. Cách làm: chép file video sang laptop, mở app trên laptop bằng **cùng tài khoản** (khôi phục bằng 12 từ), mở trận → **Thêm video trận đấu** → **Phân tích**. Ảnh đã chọn sẽ đồng bộ về điện thoại và bạn bè. Video gốc không bao giờ được gửi qua mạng.
+- Phân tích video chưa chạy trên điện thoại. Cách làm: chép file video sang laptop, mở app trên laptop bằng **cùng tài khoản** (khôi phục bằng 12 từ), mở trận → **Chọn file video trên máy này** (hoặc **Thêm video trận đấu** nếu chưa gắn) → **Phân tích**. File `.mov` của iPhone dùng được. Ảnh đã chọn sẽ đồng bộ về điện thoại và bạn bè. Video gốc không bao giờ được gửi qua mạng.
