@@ -23,5 +23,5 @@ App cầu lông kiểu game, **không server**: tài khoản cố định `Tên#
 
 ## Đang ở đâu (cập nhật mỗi phiên)
 - **Đã xong:** lõi phân tích di chuyển (`badminton analyze`), công cụ bấm 4 góc sân (`badminton calibrate`), ELO bản đầu (còn dùng số thực). 25 test pass.
-- **Đang làm:** dựng vault + git + repo GitHub công khai.
+- **Repo:** https://github.com/vinh17491/badminton-ai (công khai, nhánh `main`). Vault Obsidian = thư mục `docs/`.
 - **Bước tiếp theo:** PoC iOS (camera quay 10 giây, build bằng GitHub Actions, bạn tự sideload) → A0 (ELO số nguyên tất định) → A (tài khoản, kết bạn, đồng bộ).

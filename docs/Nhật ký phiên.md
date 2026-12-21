@@ -20,7 +20,7 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 - **Đổi hướng:** bỏ server → local-first P2P (D11), mô hình game tài khoản + bạn bè (D12–D14). → [[LOCAL_FIRST]]
 - Rà soát plan: sửa 7 mâu thuẫn, bổ sung 6 thiếu sót (mục 11 của [[LOCAL_FIRST]]).
 - Chọn cách build iOS không tốn tiền: GitHub Actions macOS + chủ dự án tự sideload (Sideloadly/AltStore).
-- Dựng vault Obsidian này, khởi tạo git, repo GitHub công khai.
+- Dựng vault Obsidian này. Khởi tạo git (email ẩn danh noreply của GitHub). Tạo repo công khai https://github.com/vinh17491/badminton-ai. Không đưa lên: video (có bản quyền), model, repo nghiên cứu.
 
 **Test:** 25/25 pass.
 
