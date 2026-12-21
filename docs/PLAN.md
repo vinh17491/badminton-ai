@@ -44,9 +44,9 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | C | Gợi ý ảnh đáng lưu `badminton suggest` + chọn ảnh + hỏi xoá video + bộ sưu tập | ✅ Xong (chưa chạy trọn trong app với video thật) |
 | C2 | Máy trạng thái chống chạy AI khi quay (`core::activity`) + phân tích ở tiến trình riêng | ✅ Xong · 3 test |
 | D | App Dioxus: tạo tài khoản, bạn bè quanh đây, phòng chờ, xếp đội, bấm điểm, quay/nhập tỷ số, xác nhận, ELO, bảng tin + cảm xúc (nhấn giữ 0.5s) + bình luận, xếp hạng, hồ sơ, sổ ELO, phân tích, chọn ảnh | ✅ Desktop chạy thật (2 bản app, 1 máy) |
-| E | Android (APK qua CI) | 🔄 CI build; chưa cài thử trên máy thật |
+| E | Android (APK qua CI) | ✅ CI build xanh (APK 17MB, arm64) · chưa cài thử trên máy thật |
 | F | Model nhẹ trên điện thoại, đo thời gian và nhiệt độ thật | Chưa |
-| G | iOS (IPA chưa ký qua CI + Sideloadly) | 🔄 CI build; chưa cài thử trên iPhone |
+| G | iOS (IPA chưa ký qua CI + Sideloadly) | ✅ CI build xanh (IPA 3.6MB) · chưa cài thử trên iPhone |
 | Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 
 ## 4. Trạng thái code (2026-12-22)

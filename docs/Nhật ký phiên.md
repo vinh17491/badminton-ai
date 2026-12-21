@@ -17,7 +17,7 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 - `store` (SQLite + ảnh theo nội dung) và `sync` (UDP broadcast + TCP/Noise, xác thực thiết bị, chỉ gửi thứ bên kia được xem, không bao giờ gửi video gốc).
 - CLI `badminton suggest`: gợi ý ảnh đáng lưu (bứt tốc, lùi sâu, lên lưới, ngang rộng).
 - App Dioxus desktop đầy đủ màn hình. Chạy thử thật bằng điều khiển máy: hai bản app kết bạn, tạo trận, bấm điểm, xác nhận → ELO 1220/1180, bình luận + thích đồng bộ. Sửa 2 lỗi hiển thị phát hiện khi chạy thử.
-- CI GitHub Actions: test, APK Android (ký khoá tạm), IPA iOS chưa ký, zip Windows.
+- CI GitHub Actions: test, APK Android (ký khoá tạm), IPA iOS chưa ký, zip Windows — **cả 4 job xanh**, file đăng ở Release `latest-build`. Sửa 2 lỗi CI: checksum dx (file .sha256 có 2 dòng), Maven Central trả 429 (thêm bộ đệm Gradle + thử lại).
 - Quyết định mới D15–D17 trong [[PLAN]].
 
 **Test:** 60 pass.
