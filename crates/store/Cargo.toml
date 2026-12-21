@@ -1,0 +1,12 @@
+[package]
+name = "store"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+badminton-core = { path = "../core" }
+serde_json.workspace = true
+anyhow.workspace = true
+rusqlite = { version = "0.44", features = ["bundled"] }
+blake3 = "1.8"
+hex = "0.4"

@@ -779,7 +779,7 @@ fn valid_result(m: &Match, r: &MatchResult) -> bool {
     w == r.winner
 }
 
-fn apply_match(m: &mut Match, e: &Event, viewable: bool) -> bool {
+fn apply_match(m: &mut Match, e: &Event) -> bool {
     let me = e.author();
     let t = e.data.time_ms;
     let is_owner = me == m.owner;
@@ -930,14 +930,17 @@ fn apply_match(m: &mut Match, e: &Event, viewable: bool) -> bool {
             m.note = note.chars().take(1000).collect();
             true
         }
-        ReactionSet { emoji, .. } if viewable => {
+        // Cảm xúc/bình luận: không kiểm tra quan hệ bạn bè ở đây vì máy nhận có thể không biết
+        // bạn bè của người khác. ID trận (128 bit ngẫu nhiên) chỉ người xem được mới biết, và máy
+        // chỉ chuyển tiếp cho người có quyền xem.
+        ReactionSet { emoji, .. } => {
             match emoji {
                 Some(x) => m.reactions.insert(me, x.chars().take(4).collect()),
                 None => m.reactions.remove(&me),
             };
             true
         }
-        CommentAdded { text, .. } if viewable && !text.trim().is_empty() => {
+        CommentAdded { text, .. } if !text.trim().is_empty() => {
             m.comments.push(Comment {
                 author: me,
                 text: text.chars().take(500).collect(),
