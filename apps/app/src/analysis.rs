@@ -54,11 +54,29 @@ pub fn cli_path() -> Option<PathBuf> {
         cands.push(d.join("..").join("release").join(name));
     }
     cands.push(PathBuf::from("target/release").join(name));
-    cands.into_iter().find(|p| p.is_file())
+    // Chuẩn hoá (bỏ `..`) để việc tìm thư mục models đi ngược lên đúng số cấp.
+    cands.into_iter().find(|p| p.is_file()).map(|p| dunce_canonical(&p))
+}
+
+fn dunce_canonical(p: &Path) -> PathBuf {
+    let c = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    // Windows trả về dạng \\?\D:\... — bỏ tiền tố để truyền cho chương trình khác.
+    let s = c.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => c,
+    }
 }
 
 pub fn work_dir(match_id: &str) -> PathBuf {
     backend::data_dir().join("analysis").join(match_id)
+}
+
+/// Kết quả phân tích còn trên máy (ví dụ app bị tắt trước khi chọn ảnh) → cho chọn tiếp,
+/// không bắt phân tích lại.
+pub fn previous(match_id: &str) -> Option<PathBuf> {
+    let d = work_dir(match_id);
+    d.join("suggestions.json").is_file().then_some(d)
 }
 
 pub fn suggestions(dir: &Path) -> Vec<Suggestion> {
@@ -93,20 +111,29 @@ pub fn summary(dir: &Path) -> serde_json::Value {
 }
 
 /// Bắt đầu phân tích ở luồng nền. Từ chối nếu đang quay (máy trạng thái).
-pub fn start(match_id: String, video: PathBuf, gpu: bool) -> Result<(), String> {
+pub fn start(match_id: String, video: PathBuf, gpu: bool, doubles: bool) -> Result<(), String> {
     let start_s = {
         let mut g = backend::activity();
         g.as_mut().unwrap().request_analysis(match_id.clone()).map_err(|e| e.to_string())?
     };
-    let Some(cli) = cli_path() else {
+    let fail = |msg: &str| {
         let _ = backend::activity().as_mut().unwrap().finish_analysis();
-        return Err("Không tìm thấy công cụ phân tích (badminton.exe)".into());
+        Err(msg.to_string())
     };
+    let Some(cli) = cli_path() else {
+        return fail("Không tìm thấy công cụ phân tích (badminton.exe) cạnh app.");
+    };
+    if models_dir(&cli).is_none() {
+        return fail("Chưa có model AI. Chạy scripts\\download_models.ps1 một lần (tải model + ffmpeg).");
+    }
+    if !has_ffmpeg(&cli) {
+        return fail("Chưa có ffmpeg. Chạy scripts\\download_models.ps1 một lần (tải model + ffmpeg).");
+    }
     let dir = work_dir(&match_id);
     let _ = std::fs::create_dir_all(&dir);
     set(Job::Running { match_id: match_id.clone(), step: "Bấm 4 góc sân trong cửa sổ mới".into(), progress: 0.0 });
     std::thread::spawn(move || {
-        let r = run(&cli, &match_id, &video, &dir, gpu, start_s);
+        let r = run(&cli, &match_id, &video, &dir, gpu, doubles, start_s);
         let _ = backend::activity().as_mut().unwrap().finish_analysis();
         match r {
             Ok(()) => set(Job::Done { match_id, dir }),
@@ -116,7 +143,7 @@ pub fn start(match_id: String, video: PathBuf, gpu: bool) -> Result<(), String> 
     Ok(())
 }
 
-fn run(cli: &Path, mid: &str, video: &Path, dir: &Path, gpu: bool, _start_s: f64) -> Result<(), String> {
+fn run(cli: &Path, mid: &str, video: &Path, dir: &Path, gpu: bool, doubles: bool, _start_s: f64) -> Result<(), String> {
     let court = dir.join("court.json");
     if !court.is_file() {
         let st = Command::new(cli)
@@ -140,6 +167,9 @@ fn run(cli: &Path, mid: &str, video: &Path, dir: &Path, gpu: bool, _start_s: f64
         cmd.arg("analyze").arg(video).arg("--court").arg(&court).arg("--out").arg(dir).args(["--fps", "15"]);
         if let Some(m) = models_dir(cli) {
             cmd.arg("--models").arg(m);
+        }
+        if doubles {
+            cmd.arg("--doubles");
         }
         if use_gpu {
             cmd.arg("--gpu");
@@ -189,6 +219,15 @@ fn run(cli: &Path, mid: &str, video: &Path, dir: &Path, gpu: bool, _start_s: f64
     Ok(())
 }
 
+/// ffmpeg trong PATH hoặc đặt cạnh công cụ phân tích (Windows tìm thư mục của chương trình trước).
+fn has_ffmpeg(cli: &Path) -> bool {
+    let local = cli.parent().map(|d| d.join(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }));
+    if local.is_some_and(|p| p.is_file()) {
+        return true;
+    }
+    Command::new("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
 fn models_dir(cli: &Path) -> Option<PathBuf> {
     let mut d = cli.parent()?.to_path_buf();
     for _ in 0..4 {
@@ -211,6 +250,23 @@ fn parse_progress(s: &str) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
+    /// Cấu trúc thật của movement.json (crate movement: serde tag "status", snake_case).
+    #[test]
+    fn summary_reads_movement_json() {
+        let dir = std::env::temp_dir().join(format!("bm-sum-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("movement.json"), r#"{"analysis_fps":15.0,"frames":450,"players":[
+            {"id":1,"side":"Near","report":{"status":"measured","metrics":{"distance_m":60.2,"avg_speed_mps":2.1,"max_speed_mps":5.0},"quality":{"measured_fraction":0.94}}},
+            {"id":2,"side":"Far","report":{"status":"insufficient","reason":"chỉ đo được 20%","quality":{"measured_fraction":0.2}}}]}"#).unwrap();
+        let s = super::summary(&dir);
+        let p = s["players"].as_array().unwrap();
+        assert_eq!(p[0]["status"], "measured");
+        assert_eq!(p[0]["distance_m"], 60.2);
+        assert_eq!(p[1]["status"], "insufficient");
+        assert_eq!(p[1]["reason"], "chỉ đo được 20%");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
     #[test]
     fn progress_line() {
         assert_eq!(super::parse_progress("  315/630 khung · 14.3 khung/s · còn ~22s"), Some(0.5));

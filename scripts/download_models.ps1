@@ -1,4 +1,4 @@
-# Tải model ONNX đã train sẵn (OpenMMLab, Apache-2.0) vào thư mục models/.
+﻿# Tải model ONNX đã train sẵn (OpenMMLab, Apache-2.0) vào thư mục models/.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $models = Join-Path $root "models"
@@ -29,5 +29,26 @@ foreach ($m in $items) {
   $hash = (Get-FileHash $dest -Algorithm SHA256).Hash
   if ($hash -ne $m.sha.ToUpper()) { throw "Sai checksum $($m.out): $hash" }
   Write-Host "OK $($m.out)"
+}
+
+# ffmpeg (đọc/ghi video). Bỏ qua nếu máy đã có trong PATH hoặc đã đặt cạnh app.
+$appDir = $root
+$haveLocal = Test-Path (Join-Path $appDir "ffmpeg.exe")
+$havePath = $null -ne (Get-Command ffmpeg -ErrorAction SilentlyContinue)
+if ($haveLocal -or $havePath) {
+  Write-Host "Đã có ffmpeg"
+} else {
+  # Bản build LGPL chính thức của BtbN (GitHub), ~180MB.
+  $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip"
+  $zip = Join-Path $tmp "ffmpeg.zip"
+  Write-Host "Tải ffmpeg (~180MB)..."
+  Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+  $dir = Join-Path $tmp "ffmpeg"
+  Expand-Archive -Force $zip $dir
+  foreach ($exe in "ffmpeg.exe", "ffprobe.exe") {
+    $f = Get-ChildItem $dir -Recurse -Filter $exe | Select-Object -First 1
+    Copy-Item $f.FullName (Join-Path $appDir $exe) -Force
+  }
+  Write-Host "OK ffmpeg → $appDir"
 }
 Remove-Item -Recurse -Force $tmp

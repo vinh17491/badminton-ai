@@ -39,7 +39,9 @@ fn read_tracks(p: &Path) -> Result<Vec<Row>> {
 }
 
 /// Chọn khoảnh khắc. `min_gap` giây giữa hai ảnh để không trùng.
-fn pick(rows: &[Row], n_total: usize, min_gap: f64) -> Vec<(f64, String, bool)> {
+/// `max_speed`: tốc độ tối đa từng người trong movement.json — chú thích ảnh dùng đúng con số
+/// này để không mâu thuẫn với bảng phân tích (bảng đã loại nhảy vị trí sai và làm mượt).
+fn pick(rows: &[Row], n_total: usize, min_gap: f64, max_speed: &BTreeMap<u32, f64>) -> Vec<(f64, String, bool)> {
     const NET: f64 = court::dims::NET_Y;
     let mut by_player: BTreeMap<u32, Vec<&Row>> = BTreeMap::new();
     for r in rows.iter().filter(|r| r.conf >= 0.5) {
@@ -52,19 +54,28 @@ fn pick(rows: &[Row], n_total: usize, min_gap: f64) -> Vec<(f64, String, bool)> 
         if v.len() < 10 {
             continue;
         }
-        // Tốc độ trên cửa sổ ~0.3 s.
+        // Làm mượt (trung bình trượt 5 điểm) rồi đo tốc độ trên cửa sổ ~0.3 s — chỉ để tìm
+        // THỜI ĐIỂM bứt tốc; con số hiển thị lấy từ movement.json.
+        let sm: Vec<(f64, f64, f64)> = (0..v.len())
+            .map(|i| {
+                let (a, b) = (i.saturating_sub(2), (i + 3).min(v.len()));
+                let n = (b - a) as f64;
+                let (sx, sy) = v[a..b].iter().fold((0.0, 0.0), |(x, y), r| (x + r.x, y + r.y));
+                (v[i].t, sx / n, sy / n)
+            })
+            .collect();
         let mut best_speed = (0.0f64, 0.0f64);
-        for i in 0..v.len() {
+        for i in 0..sm.len() {
             let mut j = i;
-            while j + 1 < v.len() && v[j + 1].t - v[i].t <= 0.3 {
+            while j + 1 < sm.len() && sm[j + 1].0 - sm[i].0 <= 0.3 {
                 j += 1;
             }
-            let dt = v[j].t - v[i].t;
+            let dt = sm[j].0 - sm[i].0;
             if dt >= 0.2 {
-                let d = ((v[j].x - v[i].x).powi(2) + (v[j].y - v[i].y).powi(2)).sqrt();
+                let d = ((sm[j].1 - sm[i].1).powi(2) + (sm[j].2 - sm[i].2).powi(2)).sqrt();
                 let s = d / dt;
-                if s > best_speed.0 && s < 6.5 {
-                    best_speed = (s, (v[i].t + v[j].t) / 2.0);
+                if s > best_speed.0 && s < 8.0 {
+                    best_speed = (s, (sm[i].0 + sm[j].0) / 2.0);
                 }
             }
         }
@@ -77,7 +88,11 @@ fn pick(rows: &[Row], n_total: usize, min_gap: f64) -> Vec<(f64, String, bool)> 
 
         let mut cands: Vec<(f64, String)> = Vec::new();
         if best_speed.0 > 0.0 {
-            cands.push((best_speed.1, format!("Người {pid}: bứt tốc nhanh nhất {:.1} m/s", best_speed.0)));
+            let caption = match max_speed.get(pid) {
+                Some(m) => format!("Người {pid}: bứt tốc nhanh nhất ({m:.1} m/s)"),
+                None => format!("Người {pid}: bứt tốc nhanh nhất"),
+            };
+            cands.push((best_speed.1, caption));
         }
         if let Some(r) = deepest {
             cands.push((r.t, format!("Người {pid}: lùi sâu nhất về cuối sân ({:.1} m từ lưới)", depth(&r))));
@@ -109,6 +124,18 @@ fn pick(rows: &[Row], n_total: usize, min_gap: f64) -> Vec<(f64, String, bool)> 
     picks
 }
 
+/// Tốc độ tối đa đo được (chỉ người có trạng thái "measured").
+fn read_max_speed(p: &Path) -> BTreeMap<u32, f64> {
+    let v: serde_json::Value = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    v["players"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| p["report"]["status"] == "measured")
+        .filter_map(|p| Some((p["id"].as_u64()? as u32, p["report"]["metrics"]["max_speed_mps"].as_f64()?)))
+        .collect()
+}
+
 pub fn run(dir: &Path, n_total: usize) -> Result<Vec<Suggestion>> {
     let rows = read_tracks(&dir.join("tracks.csv"))?;
     if rows.is_empty() {
@@ -125,7 +152,8 @@ pub fn run(dir: &Path, n_total: usize) -> Result<Vec<Suggestion>> {
     let out = dir.join("suggestions");
     std::fs::create_dir_all(&out)?;
     let mut res = Vec::new();
-    for (i, (t, caption, rec)) in pick(&rows, n_total, 2.0).into_iter().enumerate() {
+    let max_speed = read_max_speed(&dir.join("movement.json"));
+    for (i, (t, caption, rec)) in pick(&rows, n_total, 2.0, &max_speed).into_iter().enumerate() {
         let file = format!("s{i:02}.jpg");
         let st = std::process::Command::new("ffmpeg")
             .args(["-v", "error", "-y", "-ss", &format!("{t:.3}"), "-i"])
@@ -157,7 +185,8 @@ mod tests {
             let x = if t < 5.0 { 3.0 } else if t < 5.3 { 3.0 + (t - 5.0) / 0.3 * 2.0 } else { 5.0 };
             rows.push(Row { t, player: 1, x, y: 3.0, conf: 0.9 });
         }
-        let p = pick(&rows, 8, 2.0);
+        let p = pick(&rows, 8, 2.0, &BTreeMap::from([(1, 4.2)]));
+        assert!(p.iter().all(|x| !x.1.contains("bứt tốc") || x.1.contains("4.2") || !x.1.starts_with("Người 1")));
         assert!(p.iter().any(|(t, c, rec)| *rec && c.contains("bứt tốc") && (*t - 5.15).abs() < 0.3), "{p:?}");
         assert!(p.len() <= 8);
         for w in p.windows(2) {

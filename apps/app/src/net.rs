@@ -58,6 +58,10 @@ pub fn start() {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
+    #[cfg(target_os = "android")]
+    if let Err(e) = android::acquire_multicast_lock() {
+        shared().log.push_back(format!("Không giữ được multicast lock (có thể không tự thấy máy khác): {e}"));
+    }
     let listener = match TcpListener::bind("0.0.0.0:0") {
         Ok(l) => l,
         Err(e) => {
@@ -175,4 +179,44 @@ fn report(from: Option<SocketAddr>, r: anyhow::Result<sync::Report>) {
         }
     }
     log(format!("{who}: {text}"));
+}
+
+/// Android lọc gói broadcast/multicast trong WiFi để tiết kiệm pin, trừ khi app giữ
+/// `WifiManager.MulticastLock`. Không có nó, các máy Android không tự thấy nhau.
+#[cfg(target_os = "android")]
+mod android {
+    use jni::JavaVM;
+    use jni::objects::{JObject, JValue};
+
+    pub fn acquire_multicast_lock() -> Result<(), String> {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+        let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+        let run = |env: &mut jni::JNIEnv| -> jni::errors::Result<()> {
+            let app = env.call_method(&activity, "getApplicationContext", "()Landroid/content/Context;", &[])?.l()?;
+            let name = env.new_string("wifi")?;
+            let wifi = env
+                .call_method(&app, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&name)])?
+                .l()?;
+            let tag = env.new_string("badminton-ai")?;
+            let lock = env
+                .call_method(
+                    &wifi,
+                    "createMulticastLock",
+                    "(Ljava/lang/String;)Landroid/net/wifi/WifiManager$MulticastLock;",
+                    &[JValue::Object(&tag)],
+                )?
+                .l()?;
+            env.call_method(&lock, "acquire", "()V", &[])?;
+            // Giữ khoá suốt đời app.
+            std::mem::forget(env.new_global_ref(lock)?);
+            Ok(())
+        };
+        let r = run(&mut env);
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        r.map_err(|e| e.to_string())
+    }
 }

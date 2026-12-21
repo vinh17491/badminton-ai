@@ -512,6 +512,13 @@ async fn attach_video(c: Ctx, mid: String, file: dioxus::html::FileData) {
         }
     };
     let _ = backend::store().set_local_video(&mid, &final_path);
+    // Cùng video đã gắn ở máy khác (ví dụ điện thoại) → chỉ liên kết file trên máy này.
+    let same = backend::build_state().matches.get(&mid).and_then(|m| m.video.as_ref()).is_some_and(|v| v.hash == hash);
+    if same {
+        c.say("Đã liên kết video trên máy này — bấm “Phân tích” khi bạn muốn.");
+        c.refresh();
+        return;
+    }
     let source = if cfg!(any(target_os = "android", target_os = "ios")) { "Điện thoại" } else { "Máy tính" };
     if c.act(Body::VideoAttached { match_id: mid, hash, duration_s: 0.0, source: source.into() }) {
         c.say("Đã thêm video. Video KHÔNG tự phân tích — bấm “Phân tích” khi bạn muốn.");
@@ -538,7 +545,7 @@ fn Recorder(m: Rc<Match>) -> Element {
             label { class: "btn file-btn primary", style: "background:var(--accent);color:#04130a;font-weight:700",
                 if recording { "⏺ Đang quay… (dừng quay trong camera)" } else { "⏺ Bắt đầu quay" }
                 input {
-                    r#type: "file", accept: "video/*", capture: "environment",
+                    r#type: "file", accept: VIDEO_ACCEPT, capture: "environment",
                     onclick: move |_| {
                         if let Some(a) = backend::activity().as_mut() { let _ = a.start_recording(mid.clone()); }
                     },
@@ -589,7 +596,7 @@ fn Media(m: Rc<Match>) -> Element {
             if is_owner && !m.has_video() && m.result.is_some() {
                 p { class: "muted small", "Quay bằng máy khác có camera tốt hơn? Chép video vào máy này rồi thêm vào trận." }
                 label { class: "btn file-btn", "➕ Thêm video trận đấu"
-                    input { r#type: "file", accept: "video/*", onchange: move |e| {
+                    input { r#type: "file", accept: VIDEO_ACCEPT, onchange: move |e| {
                         if let Some(f) = e.files().into_iter().next() {
                             let mid = mid.clone();
                             spawn(async move { attach_video(c, mid, f).await });
@@ -599,6 +606,20 @@ fn Media(m: Rc<Match>) -> Element {
             }
             if is_owner && m.has_video() && local.is_none() {
                 p { class: "muted small", "Video gốc nằm trên máy khác của bạn (video gốc không được đồng bộ)." }
+                if analysis::supported() {
+                    p { class: "muted small", "Đã chép video sang máy này? Chọn file để phân tích tại đây." }
+                    label { class: "btn file-btn", "📂 Chọn file video trên máy này"
+                        input { r#type: "file", accept: VIDEO_ACCEPT, onchange: {
+                            let mid = m.id.clone();
+                            move |e: FormEvent| {
+                                if let Some(f) = e.files().into_iter().next() {
+                                    let mid = mid.clone();
+                                    spawn(async move { attach_video(c, mid, f).await });
+                                }
+                            }
+                        } }
+                    }
+                }
             }
             if is_owner && m.has_video() {
                 if let Some(v) = local.clone() {
@@ -612,7 +633,9 @@ fn Media(m: Rc<Match>) -> Element {
                             button { class: "primary big", disabled: matches!(job, Job::Running { .. }), onclick: {
                                 let mid = m.id.clone();
                                 let v = v.clone();
-                                move |_| match analysis::start(mid.clone(), v.clone(), gpu()) {
+                                let m2 = m.clone();
+                                move |_| match analysis::start(mid.clone(), v.clone(), gpu(), m2.kind == Kind::Doubles) {
+                                    Ok(()) if analysis::work_dir(&mid).join("court.json").is_file() => c.say("Đang phân tích bằng góc sân đã bấm lần trước."),
                                     Ok(()) => c.say("Một cửa sổ sẽ mở: bấm 4 góc sân ĐÔI theo thứ tự gần-trái, gần-phải, xa-phải, xa-trái rồi nhấn Enter."),
                                     Err(e) => c.say(e),
                                 }
@@ -633,6 +656,10 @@ fn Media(m: Rc<Match>) -> Element {
                     Job::Failed { error, .. } => rsx! { p { class: "small", style: "color:var(--bad)", "{error}" } },
                     Job::Done { dir, .. } => rsx! { PhotoPicker { m: m.clone(), dir: dir.to_string_lossy().to_string() } },
                     Job::Idle => rsx! {},
+                }
+            } else if is_owner && local.is_some() {
+                if let Some(prev) = analysis::previous(&m.id) {
+                    PhotoPicker { m: m.clone(), dir: prev.to_string_lossy().to_string() }
                 }
             }
             if let Some(a) = &m.analysis { AnalysisView { summary: a.to_string() } }
@@ -691,7 +718,7 @@ fn AnalysisView(summary: String) -> Element {
             for (i, p) in players.iter().enumerate() {
                 tr { key: "{i}",
                     td { "{p[\"id\"]} ({p[\"side\"].as_str().unwrap_or(\"\")})" }
-                    if p["status"].as_str() == Some("Measured") {
+                    if p["status"].as_str() == Some("measured") {
                         td { "{p[\"distance_m\"].as_f64().unwrap_or(0.0):.0} m" }
                         td { "{p[\"avg_speed\"].as_f64().unwrap_or(0.0):.1} m/s" }
                         td { "{p[\"max_speed\"].as_f64().unwrap_or(0.0):.1} m/s" }
@@ -774,6 +801,9 @@ fn PhotoPicker(m: Rc<Match>, dir: String) -> Element {
         }
     }
 }
+
+/// iPhone quay ra .mov; trên Windows hộp chọn file chỉ lọc theo đuôi nên phải liệt kê đủ.
+const VIDEO_ACCEPT: &str = "video/*,.mp4,.mov,.m4v,.mkv,.avi,.webm,.3gp";
 
 fn image_data(p: &Path) -> String {
     use base64::Engine;
