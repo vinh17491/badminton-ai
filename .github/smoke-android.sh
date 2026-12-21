@@ -22,7 +22,7 @@ adb shell input keyevent 111; sleep 2
 adb shell input tap $((W/2)) $((H*847/1000)); sleep 6
 adb exec-out screencap -p > smoke-out/android-3.png
 # Màn hình 12 từ → bấm nút cuối trang để vào app.
-adb shell input tap $((W/2)) $((H*92/100)); sleep 4
+adb shell input tap $((W/2)) $((H*74/100)); sleep 4
 adb exec-out screencap -p > smoke-out/android-4.png
 adb shell run-as dev.badmintonai.app ls -la files 2>&1 | tee smoke-out/files.txt || true
 adb logcat -d > smoke-out/logcat.txt

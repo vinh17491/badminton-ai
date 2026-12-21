@@ -15,7 +15,7 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 - Bản Windows tải từ Release: mở được, công cụ phân tích chạy GPU (DirectML) từ thư mục giải nén.
 - Khôi phục tài khoản bằng 12 từ trên "máy mới" → lịch sử trận, ELO, bình luận tự đồng bộ về qua mạng nội bộ.
 - Laptop trạm phân tích: chọn file video → phân tích GPU (30s video ≈ 36s) → chọn ảnh gợi ý → lưu 6 ảnh → hỏi "Xoá video / Tiếp tục chọn ảnh" → xoá: file gốc của người dùng vẫn giữ, thư mục tạm dọn sạch, bảng di chuyển + bộ sưu tập hiển thị.
-- Máy ảo Android 13 và iPhone Simulator (CI): app mở, giao diện đúng.
+- Máy ảo Android 13 và iPhone Simulator (CI): app mở, giao diện đúng. Android: tạo tài khoản thành công, hiện 12 từ, `app.db` ghi vào bộ nhớ app.
 
 **Lỗi tìm thấy và đã sửa**
 1. Bảng di chuyển luôn hiện "Không đủ dữ liệu" (so "Measured" nhưng file ghi "measured").
