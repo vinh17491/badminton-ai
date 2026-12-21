@@ -1,1 +1,238 @@
-fn main() {}
+//! App Badminton AI — giao diện (Dioxus). Chạy trên máy tính, Android, iOS.
+//! Thiết kế: docs/LOCAL_FIRST.md. Không server: dữ liệu ở máy, đồng bộ qua WiFi với bạn bè.
+
+mod analysis;
+mod backend;
+mod net;
+mod ui_match;
+mod ui_social;
+mod ui_feed;
+
+use badminton_core::state::State;
+use dioxus::prelude::*;
+use std::rc::Rc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+const CSS: &str = include_str!("style.css");
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Screen {
+    Feed,
+    Friends,
+    NewMatch,
+    Ranking,
+    Profile,
+    Match(String),
+}
+
+#[derive(Clone, Copy)]
+pub struct Ctx {
+    pub st: Signal<Rc<State>>,
+    pub screen: Signal<Screen>,
+    pub toast: Signal<Option<String>>,
+    pub tick: Signal<u64>,
+}
+
+impl Ctx {
+    pub fn refresh(mut self) {
+        self.st.set(Rc::new(backend::build_state()));
+    }
+    pub fn say(mut self, msg: impl Into<String>) {
+        self.toast.set(Some(msg.into()));
+    }
+    pub fn go(mut self, s: Screen) {
+        self.screen.set(s);
+    }
+    /// Phát một sự kiện của mình rồi vẽ lại.
+    pub fn act(self, body: badminton_core::Body) -> bool {
+        match backend::emit(body) {
+            Ok(_) => {
+                self.refresh();
+                true
+            }
+            Err(e) => {
+                self.say(format!("{e:#}"));
+                false
+            }
+        }
+    }
+}
+
+pub fn ctx() -> Ctx {
+    use_context::<Ctx>()
+}
+
+fn main() {
+    if let Err(e) = backend::init() {
+        eprintln!("Không mở được dữ liệu: {e:#}");
+        std::process::exit(1);
+    }
+    if backend::identity().is_some() {
+        net::start();
+    }
+    #[cfg(feature = "desktop")]
+    {
+        use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+        let cfg = Config::new()
+            .with_window(
+                WindowBuilder::new()
+                    .with_title("Badminton AI")
+                    .with_inner_size(LogicalSize::new(460.0, 900.0)),
+            )
+            .with_data_directory(backend::data_dir().join("webview"))
+            .with_menu(None);
+        dioxus::LaunchBuilder::desktop().with_cfg(cfg).launch(App);
+    }
+    #[cfg(not(feature = "desktop"))]
+    dioxus::launch(App);
+}
+
+#[component]
+fn App() -> Element {
+    let st = use_signal(|| Rc::new(backend::build_state()));
+    let screen = use_signal(|| Screen::Feed);
+    let toast = use_signal(|| None::<String>);
+    let tick = use_signal(|| 0u64);
+    let c = use_context_provider(|| Ctx { st, screen, toast, tick });
+    let has_account = use_signal(|| backend::identity().is_some());
+
+    // Theo dõi thay đổi từ luồng mạng / phân tích để vẽ lại.
+    use_future(move || async move {
+        let mut last = backend::CHANGED.load(Ordering::SeqCst);
+        let mut tick = c.tick;
+        loop {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            let now = backend::CHANGED.load(Ordering::SeqCst);
+            if now != last {
+                last = now;
+                c.refresh();
+            }
+            tick += 1;
+        }
+    });
+    // Tự ẩn thông báo.
+    use_effect(move || {
+        if toast.read().is_some() {
+            let mut t = toast;
+            spawn(async move {
+                tokio::time::sleep(Duration::from_secs(4)).await;
+                t.set(None);
+            });
+        }
+    });
+
+    rsx! {
+        style { {CSS} }
+        div { class: "app",
+            if !has_account() {
+                ui_social::Onboarding { done: has_account }
+            } else {
+                div { class: "content",
+                    match screen() {
+                        Screen::Feed => rsx! { ui_feed::Feed {} },
+                        Screen::Friends => rsx! { ui_social::Friends {} },
+                        Screen::NewMatch => rsx! { ui_social::NewMatch {} },
+                        Screen::Ranking => rsx! { ui_social::Ranking {} },
+                        Screen::Profile => rsx! { ui_social::Profile {} },
+                        Screen::Match(id) => rsx! { ui_match::MatchPage { mid: id } },
+                    }
+                }
+                TabBar {}
+            }
+            if let Some(t) = toast() {
+                div { class: "toast", onclick: move |_| { let mut t = c.toast; t.set(None) }, "{t}" }
+            }
+        }
+    }
+}
+
+#[component]
+fn TabBar() -> Element {
+    let c = ctx();
+    let cur = (c.screen)();
+    let st = (c.st)();
+    let me = backend::identity().map(|i| i.account());
+    let badge = me.map(|m| st.incoming_requests(&m).len() + st.pending_invites(&m).len()).unwrap_or(0);
+    let tab = |s: Screen, icon: &'static str, label: &'static str| {
+        let active = std::mem::discriminant(&cur) == std::mem::discriminant(&s) && !matches!(cur, Screen::Match(_))
+            || matches!((&cur, &s), (Screen::Match(_), Screen::Feed));
+        let s2 = s.clone();
+        rsx! {
+            button { class: if active { "tab active" } else { "tab" }, onclick: move |_| c.go(s2.clone()),
+                span { class: "ti", "{icon}" }
+                span { class: "tl", "{label}" }
+            }
+        }
+    };
+    rsx! {
+        nav { class: "tabbar",
+            {tab(Screen::Feed, "🏠", "Bảng tin")}
+            div { class: "tabwrap",
+                {tab(Screen::Friends, "👥", "Bạn bè")}
+                if badge > 0 { span { class: "dot", "{badge}" } }
+            }
+            {tab(Screen::NewMatch, "➕", "Tạo trận")}
+            {tab(Screen::Ranking, "🏆", "Xếp hạng")}
+            {tab(Screen::Profile, "👤", "Tôi")}
+        }
+    }
+}
+
+/// Tiện ích dùng chung cho giao diện.
+pub mod fmt {
+    use badminton_core::state::{Match, Phase, State};
+    use badminton_core::AccountId;
+    use scoring::Kind;
+
+    pub fn phase(m: &Match) -> (&'static str, &'static str) {
+        match m.phase {
+            Phase::Lobby => ("Chờ người chơi tham gia", "warn"),
+            Phase::NeedTeams => ("Chờ xếp đội", "warn"),
+            Phase::Ready => ("Sẵn sàng thi đấu", "info"),
+            Phase::Playing => ("Đang thi đấu", "live"),
+            Phase::WaitingConfirm => ("Chờ xác nhận", "warn"),
+            Phase::Disputed => ("Đang tranh chấp", "bad"),
+            Phase::Settled => ("Đã tính ELO", "ok"),
+            Phase::Confirmed => ("Đã xác nhận", "ok"),
+            Phase::Cancelled => ("Đã huỷ", "muted"),
+        }
+    }
+
+    pub fn kind(k: Kind) -> &'static str {
+        match k {
+            Kind::Singles => "Đơn",
+            Kind::Doubles => "Đôi",
+        }
+    }
+
+    pub fn names(st: &State, ids: &[AccountId]) -> String {
+        ids.iter().map(|p| st.name(p)).collect::<Vec<_>>().join(" & ")
+    }
+
+    pub fn score(m: &Match) -> String {
+        m.result
+            .as_ref()
+            .map(|r| r.games.iter().map(|(a, b)| format!("{a}-{b}")).collect::<Vec<_>>().join("  "))
+            .unwrap_or_default()
+    }
+
+    pub fn ago(ms: u64) -> String {
+        let now = crate::backend::now_ms();
+        let s = now.saturating_sub(ms) / 1000;
+        match s {
+            0..=59 => "vừa xong".into(),
+            60..=3599 => format!("{} phút trước", s / 60),
+            3600..=86399 => format!("{} giờ trước", s / 3600),
+            _ => format!("{} ngày trước", s / 86400),
+        }
+    }
+
+    pub fn tier(r: i32, games: u32) -> String {
+        let rules = rating::Ruleset::v1();
+        match rules.tier(r, games) {
+            Some(t) => t.name.clone(),
+            None => format!("Xếp hạng ({games}/{})", rules.provisional_games),
+        }
+    }
+}

@@ -207,6 +207,7 @@ dependencies = [
  "anyhow",
  "badminton-core",
  "base64 0.22.1",
+ "blake3",
  "dioxus",
  "dirs",
  "rating",

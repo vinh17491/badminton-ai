@@ -34,7 +34,7 @@ pub enum FriendStatus {
     Friends,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Teams {
     pub a: Vec<AccountId>,
     pub b: Vec<AccountId>,
@@ -55,7 +55,7 @@ impl Teams {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Confirmation {
     pub based_on: Option<MatchId>,
     pub rating: i32,
@@ -64,14 +64,14 @@ pub struct Confirmation {
     pub time_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Comment {
     pub author: AccountId,
     pub text: String,
     pub time_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct VideoInfo {
     pub hash: String,
     pub duration_s: f64,
@@ -79,7 +79,7 @@ pub struct VideoInfo {
 }
 
 /// Một mắt xích trong sổ ELO.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Link {
     pub match_id: MatchId,
     pub before: i32,
@@ -107,7 +107,7 @@ pub enum Phase {
     Cancelled,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Match {
     pub id: MatchId,
     pub owner: AccountId,
@@ -748,8 +748,9 @@ fn recompute_phase(m: &mut Match) {
     };
 }
 
-fn valid_result(m: &Match, r: &MatchResult) -> bool {
-    let f = m.format;
+/// Tỷ số có hợp lệ theo thể thức không (ván kết thúc đúng luật, đúng số ván, đúng bên thắng).
+pub fn valid_result(f: &Format, r: &MatchResult) -> bool {
+    let f = *f;
     let (mut ga, mut gb) = (0u8, 0u8);
     if r.games.is_empty() || r.games.len() > f.max_games() as usize {
         return false;
@@ -835,7 +836,7 @@ fn apply_match(m: &mut Match, e: &Event) -> bool {
         MatchFinished { result, .. }
             if is_owner && m.started && m.result.is_none() && !m.cancelled =>
         {
-            if valid_result(m, result) {
+            if valid_result(&m.format, result) {
                 m.result = Some(result.clone());
                 true
             } else {
@@ -853,7 +854,7 @@ fn apply_match(m: &mut Match, e: &Event) -> bool {
                 && !frozen
                 && !m.cancelled =>
         {
-            if valid_result(m, result) {
+            if valid_result(&m.format, result) {
                 m.result = Some(result.clone());
                 m.result_rev += 1;
                 m.confirmations.clear();
