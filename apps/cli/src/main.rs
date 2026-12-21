@@ -8,6 +8,7 @@
 
 mod calib;
 mod calibrate;
+mod suggest;
 
 use anyhow::{Context, Result, bail};
 use court::{Homography, Point2, court_lines, dims};
@@ -48,6 +49,8 @@ fn usage() -> ! {
                     [--start giây] [--duration giây] [--out thư_mục] [--models thư_mục]
                     [--gpu] [--no-video]
   badminton frame <video> --at <giây> --out <file.png>
+  badminton suggest <thư_mục_kết_quả> [--n 12]
+                    gợi ý ảnh đáng lưu từ kết quả analyze (cắt JPEG từ overlay.mp4)
 
   --court    file hiệu chỉnh từ `badminton calibrate` (mặc định: <video>.court.json nếu có)
   --corners  hoặc nhập tay 4 góc sân ĐÔI (pixel), thứ tự: gần-trái; gần-phải; xa-phải; xa-trái
@@ -141,6 +144,17 @@ fn main() -> Result<()> {
                 }
             }
             calibrate::run(c)
+        }
+        Some("suggest") => {
+            let dir = PathBuf::from(it.next().unwrap_or_else(|| usage()));
+            let mut n = 12usize;
+            while let Some(k) = it.next() {
+                match k.as_str() {
+                    "--n" => n = it.next().context("thiếu --n")?.parse()?,
+                    _ => bail!("tuỳ chọn lạ: {k}"),
+                }
+            }
+            suggest::run(&dir, n).map(|_| ())
         }
         Some("frame") => {
             let video = PathBuf::from(it.next().unwrap_or_else(|| usage()));
