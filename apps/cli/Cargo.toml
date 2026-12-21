@@ -1,0 +1,21 @@
+[package]
+name = "badminton-cli"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "badminton"
+path = "src/main.rs"
+
+[features]
+directml = ["vision/directml"]
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+court.workspace = true
+movement.workspace = true
+vision.workspace = true
+tracking.workspace = true
+minifb = "0.29"

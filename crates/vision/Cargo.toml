@@ -1,0 +1,14 @@
+[package]
+name = "vision"
+edition.workspace = true
+version.workspace = true
+
+[features]
+default = []
+# Chạy model trên GPU qua DirectML (Windows, mọi card DX12, không cần CUDA).
+directml = ["ort/directml"]
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-native", "api-31"] }

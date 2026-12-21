@@ -1,0 +1,27 @@
+# Build
+/target
+
+# Model nặng — tải bằng scripts/download_models.ps1
+/models/
+
+# Video: mẫu có bản quyền, video người chơi là dữ liệu riêng tư
+/videos/
+*.mp4
+*.mov
+
+# Kết quả phân tích
+/out/
+
+# Repo nghiên cứu của bên thứ ba (chỉ giữ danh sách nguồn)
+/research/*
+!/research/SOURCES.md
+
+# Obsidian: chỉ giữ ghi chú, bỏ trạng thái cửa sổ cá nhân
+/docs/.obsidian/workspace*.json
+/docs/.obsidian/cache
+
+# Khác
+*.onnx
+*.pt
+*.pth
+*.court.json
