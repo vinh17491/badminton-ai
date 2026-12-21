@@ -449,11 +449,10 @@ impl State {
                 let Some(mid) = other.match_id() else {
                     return false;
                 };
-                let viewable = self.can_view(&me, mid);
                 let Some(m) = self.matches.get_mut(mid) else {
                     return false;
                 };
-                apply_match(m, e, viewable)
+                apply_match(m, e)
             }
         }
     }
