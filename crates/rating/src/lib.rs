@@ -1,257 +1,211 @@
-//! ELO cho cầu lông, xếp hạng riêng đánh đơn và đánh đôi.
+//! ELO cho cầu lông — **số nguyên, tính tất định**.
 //!
-//! - ELO chỉ phản ánh KẾT QUẢ thi đấu đã được xác nhận, không cộng vì "đánh đẹp".
-//! - Người mới (provisional) có hệ số K lớn hơn để nhanh về đúng trình độ.
-//! - Đánh đôi: mỗi người có rating đôi riêng. Rating đội = trung bình hai người,
-//!   mỗi người được cộng/trừ theo K của chính mình.
-//! - Biên độ thắng (tỷ số) có thể nhân thêm hệ số nhỏ, mặc định tắt.
+//! Mọi máy (điện thoại ARM, laptop x86) phải ra kết quả GIỐNG HỆT nhau, vì bạn bè tự kiểm
+//! tra lại sổ ELO của nhau (xem docs/LOCAL_FIRST.md 10.4, 11.1). Vì vậy:
+//! - rating là `i32`,
+//! - xác suất kỳ vọng lấy từ bảng tra cố định + nội suy tuyến tính bằng số nguyên,
+//! - mọi tham số nằm trong [`Ruleset`] có số phiên bản.
+//!
+//! ELO chỉ phản ánh KẾT QUẢ thi đấu đã được tất cả người chơi xác nhận.
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct EloConfig {
-    pub initial: f64,
-    /// K cho người còn trong giai đoạn xếp hạng ban đầu.
-    pub k_provisional: f64,
-    /// K sau giai đoạn xếp hạng.
-    pub k_established: f64,
-    /// Số trận để thoát trạng thái provisional.
+/// Bộ luật xếp hạng. Mỗi trận ghi `version` của bộ luật đã dùng.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ruleset {
+    pub version: u32,
+    pub initial: i32,
+    pub k_provisional: i32,
+    pub k_established: i32,
     pub provisional_games: u32,
-    /// Bật hệ số theo cách biệt điểm số (0 = tắt).
-    pub margin_weight: f64,
-    /// Rating không được xuống thấp hơn.
-    pub floor: f64,
+    pub floor: i32,
+    pub tiers: Vec<Tier>,
 }
 
-impl Default for EloConfig {
-    fn default() -> Self {
-        Self {
-            initial: 1200.0,
-            k_provisional: 40.0,
-            k_established: 24.0,
-            provisional_games: 10,
-            margin_weight: 0.0,
-            floor: 100.0,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tier {
+    pub name: String,
+    pub min_rating: i32,
+}
+
+impl Ruleset {
+    /// Bộ luật v1 — cố định vĩnh viễn. Đổi luật = tạo v2, KHÔNG sửa v1.
+    pub fn v1() -> Self {
+        let tiers = [
+            ("Beginner", i32::MIN),
+            ("Bronze", 1100),
+            ("Silver", 1250),
+            ("Gold", 1400),
+            ("Platinum", 1550),
+            ("Diamond", 1700),
+            ("Master", 1850),
+            ("Grandmaster", 2000),
+        ]
+        .into_iter()
+        .map(|(n, m)| Tier { name: n.into(), min_rating: m })
+        .collect();
+        Self { version: 1, initial: 1200, k_provisional: 40, k_established: 24, provisional_games: 10, floor: 100, tiers }
+    }
+
+    pub fn by_version(v: u32) -> Option<Self> {
+        match v {
+            1 => Some(Self::v1()),
+            _ => None,
         }
+    }
+
+    pub fn k(&self, games_before: u32) -> i32 {
+        if games_before < self.provisional_games { self.k_provisional } else { self.k_established }
+    }
+
+    /// Hạng của một rating; `None` khi còn trong giai đoạn xếp hạng ban đầu.
+    pub fn tier(&self, rating: i32, games: u32) -> Option<&Tier> {
+        if games < self.provisional_games {
+            return None;
+        }
+        self.tiers.iter().rev().find(|t| rating >= t.min_rating)
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Rating {
-    pub value: f64,
+/// E(d) × 10000 với d = 0, 10, 20, …, 800 (chênh lệch rating có lợi).
+/// Tính một lần bằng 10000 / (1 + 10^(-d/400)) rồi làm tròn; KHÔNG tính lại lúc chạy.
+const EXPECTED_TABLE: [i32; 81] = [
+    5000, 5144, 5288, 5431, 5573, 5715, 5855, 5994, 6131, 6267, 6401, 6532, 6661, 6788, 6912, 7034, 7153, 7268,
+    7381, 7491, 7597, 7701, 7801, 7898, 7992, 8083, 8171, 8255, 8337, 8415, 8490, 8563, 8632, 8698, 8762, 8823,
+    8882, 8938, 8991, 9042, 9091, 9137, 9182, 9224, 9264, 9302, 9339, 9374, 9406, 9438, 9468, 9496, 9523, 9548,
+    9572, 9595, 9617, 9638, 9657, 9676, 9693, 9710, 9726, 9741, 9755, 9768, 9781, 9793, 9804, 9815, 9825, 9835,
+    9844, 9853, 9861, 9868, 9876, 9883, 9889, 9895, 9901,
+];
+
+/// Xác suất kỳ vọng bên có rating `ra` thắng bên `rb`, theo phần vạn (0..=10000).
+pub fn expected_bp(ra: i32, rb: i32) -> i32 {
+    let d = (ra as i64 - rb as i64).clamp(-800, 800) as i32;
+    let ad = d.abs();
+    let (i, r) = ((ad / 10) as usize, ad % 10);
+    let e = if i >= 80 {
+        EXPECTED_TABLE[80]
+    } else {
+        let (lo, hi) = (EXPECTED_TABLE[i], EXPECTED_TABLE[i + 1]);
+        lo + div_round((hi - lo) as i64 * r as i64, 10) as i32
+    };
+    if d >= 0 { e } else { 10000 - e }
+}
+
+/// Chia làm tròn nửa ra xa số 0 — tất định, không phụ thuộc phần cứng.
+fn div_round(n: i64, d: i64) -> i64 {
+    let q = n / d;
+    let r = n % d;
+    if 2 * r.abs() >= d.abs() { q + n.signum() * d.signum() } else { q }
+}
+
+/// Thay đổi rating cho một người: K × (kết quả − kỳ vọng).
+pub fn delta(k: i32, won: bool, expected_bp: i32) -> i32 {
+    let s = if won { 10000 } else { 0 };
+    div_round(k as i64 * (s - expected_bp) as i64, 10000) as i32
+}
+
+/// Một người trong trận: rating và số trận TRƯỚC trận này (lấy từ mắt xích cuối sổ ELO của họ).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    pub rating: i32,
     pub games: u32,
 }
 
-impl Rating {
-    pub fn new(cfg: &EloConfig) -> Self {
-        Self { value: cfg.initial, games: 0 }
-    }
-    pub fn is_provisional(&self, cfg: &EloConfig) -> bool {
-        self.games < cfg.provisional_games
-    }
-    fn k(&self, cfg: &EloConfig) -> f64 {
-        if self.is_provisional(cfg) { cfg.k_provisional } else { cfg.k_established }
-    }
-}
-
-/// Mỗi người có hai bảng xếp hạng độc lập.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct PlayerRatings {
-    pub singles: Rating,
-    pub doubles: Rating,
-}
-
-impl PlayerRatings {
-    pub fn new(cfg: &EloConfig) -> Self {
-        Self { singles: Rating::new(cfg), doubles: Rating::new(cfg) }
-    }
-}
-
-/// Tổng số game (ván) mỗi bên thắng, dùng cho hệ số cách biệt nếu bật.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MatchResult {
-    pub games_a: u8,
-    pub games_b: u8,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RatingError {
-    /// Kết quả chưa có bên thắng (hoà số ván) — cầu lông không có hoà.
-    NoWinner,
-}
-
-/// Xác suất kỳ vọng bên A thắng.
-pub fn expected(ra: f64, rb: f64) -> f64 {
-    1.0 / (1.0 + 10f64.powf((rb - ra) / 400.0))
-}
-
-fn outcome(res: MatchResult, cfg: &EloConfig) -> Result<(f64, f64), RatingError> {
-    if res.games_a == res.games_b {
-        return Err(RatingError::NoWinner);
-    }
-    let s_a = if res.games_a > res.games_b { 1.0 } else { 0.0 };
-    // 2-0 mạnh hơn 2-1 một chút nếu bật margin_weight.
-    let total = (res.games_a + res.games_b) as f64;
-    let margin = (res.games_a as f64 - res.games_b as f64).abs() / total;
-    Ok((s_a, 1.0 + cfg.margin_weight * margin))
-}
-
-fn update(r: Rating, exp: f64, score: f64, mult: f64, cfg: &EloConfig) -> (Rating, f64) {
-    let delta = r.k(cfg) * mult * (score - exp);
-    let value = (r.value + delta).max(cfg.floor);
-    (Rating { value, games: r.games + 1 }, value - r.value)
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
-    pub before: f64,
-    pub after: f64,
-    pub delta: f64,
+    pub before: i32,
+    pub after: i32,
+    pub delta: i32,
 }
 
-/// Cập nhật rating ĐƠN sau một trận đã xác nhận.
-pub fn apply_singles(
-    a: &mut PlayerRatings,
-    b: &mut PlayerRatings,
-    res: MatchResult,
-    cfg: &EloConfig,
-) -> Result<(Change, Change), RatingError> {
-    let (s_a, mult) = outcome(res, cfg)?;
-    let e_a = expected(a.singles.value, b.singles.value);
-    let (ba, bb) = (a.singles.value, b.singles.value);
-    let (na, da) = update(a.singles, e_a, s_a, mult, cfg);
-    let (nb, db) = update(b.singles, 1.0 - e_a, 1.0 - s_a, mult, cfg);
-    a.singles = na;
-    b.singles = nb;
-    Ok((
-        Change { before: ba, after: na.value, delta: da },
-        Change { before: bb, after: nb.value, delta: db },
-    ))
-}
-
-/// Cập nhật rating ĐÔI. Trả về thay đổi của [a1, a2, b1, b2].
-pub fn apply_doubles(
-    team_a: [&mut PlayerRatings; 2],
-    team_b: [&mut PlayerRatings; 2],
-    res: MatchResult,
-    cfg: &EloConfig,
-) -> Result<[Change; 4], RatingError> {
-    let (s_a, mult) = outcome(res, cfg)?;
-    let ra = (team_a[0].doubles.value + team_a[1].doubles.value) / 2.0;
-    let rb = (team_b[0].doubles.value + team_b[1].doubles.value) / 2.0;
-    let e_a = expected(ra, rb);
-    let mut out = Vec::with_capacity(4);
-    for (p, exp, score) in team_a
-        .into_iter()
-        .map(|p| (p, e_a, s_a))
-        .chain(team_b.into_iter().map(|p| (p, 1.0 - e_a, 1.0 - s_a)))
-    {
-        let before = p.doubles.value;
-        let (n, d) = update(p.doubles, exp, score, mult, cfg);
-        p.doubles = n;
-        out.push(Change { before, after: n.value, delta: d });
-    }
-    Ok(out.try_into().unwrap())
-}
-
-/// Hạng (tier) theo ngưỡng cấu hình được — chưa cố định vì chưa có dữ liệu cộng đồng.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Tier {
-    pub name: String,
-    pub min_rating: f64,
-}
-
-pub fn default_tiers() -> Vec<Tier> {
-    [
-        ("Beginner", 0.0),
-        ("Bronze", 1100.0),
-        ("Silver", 1250.0),
-        ("Gold", 1400.0),
-        ("Platinum", 1550.0),
-        ("Diamond", 1700.0),
-        ("Master", 1850.0),
-        ("Grandmaster", 2000.0),
-    ]
-    .into_iter()
-    .map(|(n, m)| Tier { name: n.to_string(), min_rating: m })
-    .collect()
-}
-
-/// Tìm hạng cho rating; người còn provisional thì trả `None` (đang xếp hạng).
-pub fn tier_for<'a>(r: &Rating, tiers: &'a [Tier], cfg: &EloConfig) -> Option<&'a Tier> {
-    if r.is_provisional(cfg) {
-        return None;
-    }
-    tiers.iter().rev().find(|t| r.value >= t.min_rating)
+/// Tính thay đổi cho trận có 2 đội (mỗi đội 1 hoặc 2 người). `team_a_won` từ kết quả đã xác nhận.
+/// Rating đội = trung bình cộng (làm tròn xuống) của các thành viên.
+pub fn settle(rules: &Ruleset, team_a: &[Entry], team_b: &[Entry], team_a_won: bool) -> (Vec<Change>, Vec<Change>) {
+    let avg = |t: &[Entry]| (t.iter().map(|e| e.rating as i64).sum::<i64>().div_euclid(t.len() as i64)) as i32;
+    let (ra, rb) = (avg(team_a), avg(team_b));
+    let ea = expected_bp(ra, rb);
+    let eb = 10000 - ea;
+    let apply = |t: &[Entry], e: i32, won: bool| -> Vec<Change> {
+        t.iter()
+            .map(|p| {
+                let d = delta(rules.k(p.games), won, e);
+                let after = (p.rating + d).max(rules.floor);
+                Change { before: p.rating, after, delta: after - p.rating }
+            })
+            .collect()
+    };
+    (apply(team_a, ea, team_a_won), apply(team_b, eb, !team_a_won))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn rated(v: f64, games: u32) -> PlayerRatings {
-        let r = Rating { value: v, games };
-        PlayerRatings { singles: r, doubles: r }
-    }
-    const WIN_A: MatchResult = MatchResult { games_a: 2, games_b: 0 };
-    const WIN_B: MatchResult = MatchResult { games_a: 1, games_b: 2 };
-
-    #[test]
-    fn equal_players_zero_sum() {
-        let cfg = EloConfig::default();
-        let (mut a, mut b) = (rated(1500.0, 20), rated(1500.0, 20));
-        let (ca, cb) = apply_singles(&mut a, &mut b, WIN_A, &cfg).unwrap();
-        assert!((ca.delta - 12.0).abs() < 1e-9);
-        assert!((ca.delta + cb.delta).abs() < 1e-9);
-        assert_eq!(a.singles.games, 21);
-        // Rating đôi không bị đụng tới.
-        assert_eq!(a.doubles.value, 1500.0);
+    fn e(r: i32, g: u32) -> Entry {
+        Entry { rating: r, games: g }
     }
 
     #[test]
-    fn upset_gains_more_than_expected_win() {
-        let cfg = EloConfig::default();
-        let (mut weak, mut strong) = (rated(1300.0, 20), rated(1700.0, 20));
-        let (up, _) = apply_singles(&mut weak, &mut strong, WIN_A, &cfg).unwrap();
-        let (mut weak2, mut strong2) = (rated(1300.0, 20), rated(1700.0, 20));
-        let (_, exp_win) = apply_singles(&mut weak2, &mut strong2, WIN_B, &cfg).unwrap();
-        assert!(up.delta > exp_win.delta);
-        // Thua người yếu hơn mất nhiều hơn thua người mạnh hơn.
-        assert!(strong.singles.value < 1700.0 - 20.0);
-    }
-
-    #[test]
-    fn provisional_moves_faster_and_has_no_tier() {
-        let cfg = EloConfig::default();
-        let (mut newbie, mut vet) = (rated(1200.0, 0), rated(1200.0, 50));
-        let (cn, cv) = apply_singles(&mut newbie, &mut vet, WIN_A, &cfg).unwrap();
-        assert!(cn.delta.abs() > cv.delta.abs());
-        assert!(tier_for(&newbie.singles, &default_tiers(), &cfg).is_none());
-        assert_eq!(tier_for(&vet.singles, &default_tiers(), &cfg).unwrap().name, "Bronze");
-    }
-
-    #[test]
-    fn doubles_uses_team_average() {
-        let cfg = EloConfig::default();
-        let (mut a1, mut a2) = (rated(1600.0, 20), rated(1400.0, 20));
-        let (mut b1, mut b2) = (rated(1500.0, 20), rated(1500.0, 20));
-        let ch = apply_doubles([&mut a1, &mut a2], [&mut b1, &mut b2], WIN_A, &cfg).unwrap();
-        // Đội trung bình bằng nhau → mỗi người +12 / -12.
-        for c in &ch[..2] {
-            assert!((c.delta - 12.0).abs() < 1e-9);
+    fn table_matches_formula_and_is_symmetric() {
+        for d in (-800..=800).step_by(7) {
+            let exact = 10000.0 / (1.0 + 10f64.powf(-(d as f64) / 400.0));
+            let got = expected_bp(1500 + d, 1500);
+            assert!((got as f64 - exact).abs() <= 1.5, "d={d} got={got} exact={exact}");
+            assert_eq!(expected_bp(1500 + d, 1500) + expected_bp(1500, 1500 + d), 10000);
         }
-        for c in &ch[2..] {
-            assert!((c.delta + 12.0).abs() < 1e-9);
-        }
-        assert_eq!(a1.singles.value, 1600.0);
+        assert_eq!(expected_bp(3000, 100), 9901);
     }
 
     #[test]
-    fn draw_is_rejected() {
-        let cfg = EloConfig::default();
-        let (mut a, mut b) = (rated(1500.0, 0), rated(1500.0, 0));
-        let r = apply_singles(&mut a, &mut b, MatchResult { games_a: 1, games_b: 1 }, &cfg);
-        assert_eq!(r, Err(RatingError::NoWinner));
-        assert_eq!(a.singles.games, 0);
+    fn equal_players_plus_minus_12() {
+        let r = Ruleset::v1();
+        let (a, b) = settle(&r, &[e(1500, 20)], &[e(1500, 20)], true);
+        assert_eq!(a[0], Change { before: 1500, after: 1512, delta: 12 });
+        assert_eq!(b[0], Change { before: 1500, after: 1488, delta: -12 });
+    }
+
+    #[test]
+    fn upset_gains_more_and_strong_loses_more() {
+        let r = Ruleset::v1();
+        let (up, down) = settle(&r, &[e(1300, 20)], &[e(1700, 20)], true);
+        let (exp_l, exp_w) = settle(&r, &[e(1300, 20)], &[e(1700, 20)], false);
+        assert!(up[0].delta > exp_w[0].delta);
+        assert_eq!(up[0].delta, 22);
+        assert_eq!(down[0].delta, -22);
+        assert_eq!(exp_l[0].delta, -2);
+    }
+
+    #[test]
+    fn provisional_k_and_no_tier() {
+        let r = Ruleset::v1();
+        let (a, b) = settle(&r, &[e(1200, 0)], &[e(1200, 50)], true);
+        assert_eq!(a[0].delta, 20);
+        assert_eq!(b[0].delta, -12);
+        assert!(r.tier(1220, 1).is_none());
+        assert_eq!(r.tier(1188, 51).unwrap().name, "Bronze");
+        assert_eq!(r.tier(50, 51).unwrap().name, "Beginner");
+    }
+
+    #[test]
+    fn doubles_team_average_each_own_k() {
+        let r = Ruleset::v1();
+        let (a, b) = settle(&r, &[e(1600, 20), e(1400, 3)], &[e(1500, 20), e(1500, 20)], true);
+        assert_eq!(a.iter().map(|c| c.delta).collect::<Vec<_>>(), vec![12, 20]);
+        assert_eq!(b.iter().map(|c| c.delta).collect::<Vec<_>>(), vec![-12, -12]);
+    }
+
+    #[test]
+    fn floor_is_respected() {
+        let r = Ruleset::v1();
+        let (_, b) = settle(&r, &[e(100, 0)], &[e(105, 0)], true);
+        assert_eq!(b[0].after, 100);
+    }
+
+    #[test]
+    fn rounding_is_half_away_from_zero() {
+        assert_eq!(div_round(5, 10), 1);
+        assert_eq!(div_round(-5, 10), -1);
+        assert_eq!(div_round(4, 10), 0);
+        assert_eq!(div_round(-14, 10), -1);
     }
 }
