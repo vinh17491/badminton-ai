@@ -1,0 +1,16 @@
+[package]
+name = "badminton-core"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rating = { path = "../rating" }
+scoring = { path = "../scoring" }
+ed25519-dalek = "3.0.0"
+bip39 = "3.0.0"
+blake3 = "1.8"
+getrandom = "0.4"
+hex = "0.4"
+data-encoding = "2.11"

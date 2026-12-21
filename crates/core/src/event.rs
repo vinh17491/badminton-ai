@@ -1,0 +1,324 @@
+//! Nhật ký sự kiện có chữ ký. Dữ liệu chỉ được THÊM, không ghi đè (LOCAL_FIRST 2.1).
+
+use crate::identity::{AccountId, DeviceId, Identity, Keypair, PubKey, Sig};
+use scoring::{Format, Kind, Team};
+use serde::{Deserialize, Serialize};
+
+/// ID sự kiện = BLAKE3 của nội dung đã ký (hex).
+pub type EventId = String;
+/// ID trận (hex 16 byte ngẫu nhiên).
+pub type MatchId = String;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mode {
+    /// Quay tự động: quay → dừng → nhập tỷ số. Không tự phân tích.
+    AutoRecord,
+    /// Tự bấm điểm (trọng tài), không có video.
+    Referee,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PhotoRef {
+    /// BLAKE3 của file ảnh (hex) — địa chỉ nội dung.
+    pub hash: String,
+    /// Giây trong video.
+    pub t: f64,
+    pub caption: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MediaRef {
+    Video,
+    Photo(String),
+}
+
+/// Kết quả trận: tỷ số từng ván + bên thắng.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatchResult {
+    pub games: Vec<(u8, u8)>,
+    pub winner: Team,
+    /// Danh sách bên thắng từng rally (chế độ trọng tài) — để xem lại diễn biến.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rallies: Option<Vec<Team>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum Body {
+    // --- Tài khoản ---
+    AccountCreated {
+        name: String,
+        avatar: String,
+    },
+    ProfileUpdated {
+        name: String,
+        avatar: String,
+    },
+    /// Ký bằng KHOÁ GỐC: cho phép một thiết bị đại diện tài khoản.
+    DeviceAdded {
+        device: DeviceId,
+        label: String,
+    },
+    DeviceRevoked {
+        device: DeviceId,
+    },
+
+    // --- Bạn bè ---
+    FriendRequested {
+        to: AccountId,
+    },
+    FriendAccepted {
+        from: AccountId,
+    },
+    FriendDeclined {
+        from: AccountId,
+    },
+    Unfriended {
+        other: AccountId,
+    },
+
+    // --- Trận (phòng chờ) ---
+    MatchCreated {
+        match_id: MatchId,
+        kind: Kind,
+        ranked: bool,
+        mode: Mode,
+        format: Format,
+        /// Người được mời (phải là bạn của chủ trận).
+        invited: Vec<AccountId>,
+        /// Chủ trận có cùng chơi không (không → chỉ làm trọng tài).
+        owner_plays: bool,
+    },
+    InviteAccepted {
+        match_id: MatchId,
+    },
+    InviteDeclined {
+        match_id: MatchId,
+    },
+    TeamsSet {
+        match_id: MatchId,
+        team_a: Vec<AccountId>,
+        team_b: Vec<AccountId>,
+        first_server: Team,
+        server_player: u8,
+        receiver_player: u8,
+    },
+    MatchStarted {
+        match_id: MatchId,
+    },
+    MatchFinished {
+        match_id: MatchId,
+        result: MatchResult,
+    },
+    MatchCancelled {
+        match_id: MatchId,
+    },
+
+    // --- Xác nhận & ELO (LOCAL_FIRST 10.4) ---
+    /// Kèm ELO hiện tại của người xác nhận (đầu chuỗi sổ ELO của họ).
+    ResultConfirmed {
+        match_id: MatchId,
+        result_rev: u32,
+        /// Trận cuối trong chuỗi ELO (cùng loại đơn/đôi) mà người này dựa vào; None = chưa có trận nào.
+        based_on: Option<MatchId>,
+        rating: i32,
+        games: u32,
+        ruleset: u32,
+    },
+    ResultDisputed {
+        match_id: MatchId,
+        result_rev: u32,
+        reason: String,
+    },
+    /// Chủ trận sửa kết quả khi CHƯA tính ELO → mọi người xác nhận lại.
+    /// `rev` = số phiên bản kết quả mới (phiên bản đầu là 0, lần sửa đầu là 1).
+    ResultRevised {
+        match_id: MatchId,
+        rev: u32,
+        result: MatchResult,
+    },
+
+    // --- Nội dung của chủ trận ---
+    VideoAttached {
+        match_id: MatchId,
+        hash: String,
+        duration_s: f64,
+        source: String,
+    },
+    AnalysisCompleted {
+        match_id: MatchId,
+        summary: serde_json::Value,
+    },
+    PhotosPublished {
+        match_id: MatchId,
+        photos: Vec<PhotoRef>,
+    },
+    MediaDeleted {
+        match_id: MatchId,
+        media: MediaRef,
+    },
+    MatchNoteEdited {
+        match_id: MatchId,
+        note: String,
+    },
+
+    // --- Xã hội ---
+    ReactionSet {
+        match_id: MatchId,
+        emoji: Option<String>,
+    },
+    CommentAdded {
+        match_id: MatchId,
+        text: String,
+    },
+}
+
+impl Body {
+    pub fn match_id(&self) -> Option<&MatchId> {
+        use Body::*;
+        match self {
+            MatchCreated { match_id, .. }
+            | InviteAccepted { match_id }
+            | InviteDeclined { match_id }
+            | TeamsSet { match_id, .. }
+            | MatchStarted { match_id }
+            | MatchFinished { match_id, .. }
+            | MatchCancelled { match_id }
+            | ResultConfirmed { match_id, .. }
+            | ResultDisputed { match_id, .. }
+            | ResultRevised { match_id, .. }
+            | VideoAttached { match_id, .. }
+            | AnalysisCompleted { match_id, .. }
+            | PhotosPublished { match_id, .. }
+            | MediaDeleted { match_id, .. }
+            | MatchNoteEdited { match_id, .. }
+            | ReactionSet { match_id, .. }
+            | CommentAdded { match_id, .. } => Some(match_id),
+            _ => None,
+        }
+    }
+}
+
+/// Phần được ký.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Unsigned {
+    pub author: AccountId,
+    /// Khoá đã ký: khoá gốc (== author) hoặc một khoá thiết bị.
+    pub signer: PubKey,
+    /// Số thứ tự tăng dần theo từng khoá ký.
+    pub seq: u64,
+    /// Giờ máy (ms) — chỉ để hiển thị và phân xử "sửa sau cùng"; KHÔNG dùng cho ELO.
+    pub time_ms: u64,
+    pub body: Body,
+}
+
+impl Unsigned {
+    fn digest(&self) -> blake3::Hash {
+        let bytes = serde_json::to_vec(self).expect("sự kiện luôn tuần tự hoá được");
+        blake3::hash(&bytes)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Event {
+    pub id: EventId,
+    #[serde(flatten)]
+    pub data: Unsigned,
+    pub sig: Sig,
+}
+
+impl Event {
+    pub fn sign(data: Unsigned, key: &Keypair) -> Self {
+        debug_assert_eq!(data.signer, key.public());
+        let d = data.digest();
+        Event {
+            id: d.to_hex().to_string(),
+            sig: key.sign(d.as_bytes()),
+            data,
+        }
+    }
+
+    /// Kiểm tra ID và chữ ký (chưa kiểm tra khoá ký có được phép đại diện tài khoản không —
+    /// việc đó cần trạng thái, xem `state`).
+    pub fn verify(&self) -> bool {
+        let d = self.data.digest();
+        d.to_hex().as_str() == self.id && self.data.signer.verify(d.as_bytes(), &self.sig.0)
+    }
+
+    pub fn author(&self) -> AccountId {
+        self.data.author
+    }
+    pub fn body(&self) -> &Body {
+        &self.data.body
+    }
+}
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Tạo sự kiện cho một danh tính. `seq` do nơi lưu trữ cấp (tăng dần).
+pub fn make(id: &Identity, seq: u64, body: Body) -> Event {
+    let root_only = matches!(
+        body,
+        Body::DeviceAdded { .. } | Body::DeviceRevoked { .. } | Body::AccountCreated { .. }
+    );
+    let key = if root_only { &id.root } else { &id.device };
+    Event::sign(
+        Unsigned {
+            author: id.account(),
+            signer: key.public(),
+            seq,
+            time_ms: now_ms(),
+            body,
+        },
+        key,
+    )
+}
+
+pub fn new_match_id() -> MatchId {
+    hex::encode(crate::identity::random_bytes::<16>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identity::Keypair;
+
+    #[test]
+    fn signed_event_roundtrip_and_tamper() {
+        let id = Identity {
+            root: Keypair::generate(),
+            device: Keypair::generate(),
+        };
+        let e = make(
+            &id,
+            1,
+            Body::ProfileUpdated {
+                name: "Minh".into(),
+                avatar: "🏸".into(),
+            },
+        );
+        assert!(e.verify());
+        assert_eq!(e.data.signer, id.device_id());
+        let json = serde_json::to_string(&e).unwrap();
+        let back: Event = serde_json::from_str(&json).unwrap();
+        assert!(back.verify());
+        assert_eq!(back, e);
+        let tampered = json.replace("Minh", "Hack");
+        let t: Event = serde_json::from_str(&tampered).unwrap();
+        assert!(!t.verify());
+        let created = make(
+            &id,
+            2,
+            Body::AccountCreated {
+                name: "M".into(),
+                avatar: "".into(),
+            },
+        );
+        assert_eq!(created.data.signer, id.account());
+    }
+}
