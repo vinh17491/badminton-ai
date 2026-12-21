@@ -40,6 +40,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Cài dx (Dioxus CLI chính thức)
         run: |
           curl -sSL -o dx.tar.gz "https://github.com/DioxusLabs/dioxus/releases/download/${DX_VERSION}/dx-x86_64-unknown-linux-gnu.tar.gz"
@@ -50,8 +53,13 @@ jobs:
         working-directory: apps/app
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          dx bundle --android --release --no-default-features --features mobile \
-            --target aarch64-linux-android --package-types apk --out-dir "$GITHUB_WORKSPACE/dist"
+          # Maven Central đôi khi trả 429 cho máy CI → thử lại tối đa 4 lần
+          for i in 1 2 3 4; do
+            dx bundle --android --release --no-default-features --features mobile \
+              --target aarch64-linux-android --package-types apk --out-dir "$GITHUB_WORKSPACE/dist" && break
+            [ "$i" = 4 ] && exit 1
+            echo "Thử lại lần $((i+1)) sau $((i*60)) giây..."; sleep $((i*60))
+          done
           ls -la "$GITHUB_WORKSPACE/dist"
       - name: Ký APK (khoá tạm)
         run: |
