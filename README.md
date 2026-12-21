@@ -1,8 +1,19 @@
 # Badminton AI
 
-Phân tích trận cầu lông từ video quay toàn sân. Viết bằng Rust, chạy model ONNX đã train sẵn.
+App cầu lông kiểu game, **không server**: tài khoản `Tên#TAG`, kết bạn, tạo trận, bấm điểm theo luật BWF, ELO đơn/đôi, bảng tin với cảm xúc + bình luận, đồng bộ giữa các máy cùng WiFi. Phân tích di chuyển từ video chạy trên máy của bạn, chỉ khi bạn bấm. Viết bằng Rust (Dioxus + ONNX Runtime).
 
-Trạng thái: **Phase 1 — Movement MVP** (phân tích di chuyển người chơi trên PC). Xem [docs/PLAN.md](docs/PLAN.md).
+Thiết kế: [docs/LOCAL_FIRST.md](docs/LOCAL_FIRST.md) · Tiến độ: [docs/PLAN.md](docs/PLAN.md).
+
+## Tải về
+
+Bản build tự động mới nhất: **[Releases → latest-build](../../releases/tag/latest-build)**
+
+| Máy | File | Cài |
+|---|---|---|
+| Android | `BadmintonAI.apk` | Mở file trên điện thoại → cho phép cài từ nguồn này. Bản mới cần gỡ bản cũ trước (khôi phục tài khoản bằng 12 từ). |
+| iPhone | `BadmintonAI-unsigned.ipa` | Xem [docs/Cài trên iPhone.md](docs/Cài%20trên%20iPhone.md) (Sideloadly + Apple ID miễn phí, ký lại mỗi 7 ngày). |
+| Windows | `BadmintonAI-windows.zip` | Giải nén, chạy `download_models.ps1` một lần, mở `badminton-app.exe`. Phân tích video cần ffmpeg. |
+
 
 ## Cấu trúc
 
@@ -12,8 +23,13 @@ Trạng thái: **Phase 1 — Movement MVP** (phân tích di chuyển người ch
 | `crates/vision` | Đọc/ghi video qua ffmpeg, YOLOX (tìm người), RTMPose (17 khớp) qua ONNX Runtime |
 | `crates/tracking` | Giữ ID người chơi trên toạ độ sân, mỗi người gắn với một nửa sân |
 | `crates/movement` | Quãng đường, tốc độ, heatmap, 9 vùng sân, chống rung và nhảy ID |
-| `crates/rating` | ELO riêng đơn / đôi, provisional, hạng Beginner → Grandmaster |
-| `apps/cli` | Lệnh `badminton`: `calibrate` (cửa sổ bấm 4 góc sân), `analyze`, `frame` |
+| `crates/rating` | ELO số nguyên tất định, đơn / đôi, hạng Beginner → Grandmaster |
+| `crates/scoring` | Luật BWF đơn/đôi, giao cầu, đổi sân, hoàn tác |
+| `crates/core` | Tài khoản 12 từ, sự kiện ký số, bạn bè, trận, xác nhận, sổ ELO, quyền xem |
+| `crates/store` | SQLite + ảnh trên máy |
+| `crates/sync` | Tìm máy cùng WiFi + đồng bộ mã hoá (Noise) |
+| `apps/app` | App Dioxus (Windows / Android / iOS) |
+| `apps/cli` | Lệnh `badminton`: `calibrate` (cửa sổ bấm 4 góc sân), `analyze`, `suggest`, `frame` |
 | `models/` | Model ONNX (không commit) |
 | `research/` | 3 repo tham khảo đã clone nông — xem `research/SOURCES.md` |
 

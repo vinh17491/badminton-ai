@@ -1,6 +1,6 @@
 ---
 tags: [code]
-cập_nhật: 2026-12-21
+cập_nhật: 2026-12-22
 ---
 # Kiến trúc code
 
@@ -14,14 +14,20 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]] · [[LOCAL_FIRST]]
 | `crates/vision` | Đọc/ghi video qua ffmpeg, YOLOX (tìm người), RTMPose (17 khớp) qua ONNX Runtime; GPU DirectML tuỳ chọn; bộ đếm `INFERENCE_COUNT` | 1 |
 | `crates/tracking` | Giữ ID người chơi trên toạ độ sân; mỗi người gắn một nửa sân | 4 |
 | `crates/movement` | Quãng đường (điểm neo chống rung), tốc độ, heatmap, 9 vùng; "không đủ dữ liệu" nếu đo < 60% | 6 |
-| `crates/rating` | ELO đơn/đôi, provisional, hạng. ⚠️ Còn dùng số thực, phải đổi (bước A0) | 5 |
-| `apps/cli` | Lệnh `badminton`: `calibrate`, `analyze`, `frame` | 3 |
+| `crates/rating` | ELO số nguyên tất định, bộ luật v1, hạng | 7 |
+| `crates/scoring` | Luật BWF đơn/đôi, hoàn tác, giao cầu, đổi sân | 6 |
+| `crates/core` | Danh tính 12 từ, sự kiện ký số, trạng thái (bạn bè, trận, ELO, quyền xem), máy trạng thái chống AI khi quay | 14 |
+| `crates/store` | SQLite (sự kiện, danh tính, nháp), ảnh theo nội dung, video gốc cục bộ | 2 |
+| `crates/sync` | Tìm máy (UDP 47474), đồng bộ TCP + Noise, lọc theo quyền xem | 2 |
+| `apps/cli` | Lệnh `badminton`: `calibrate`, `analyze`, `suggest`, `frame` | 4 |
+| `apps/app` | App Dioxus (desktop/Android/iOS): toàn bộ giao diện; gọi CLI để phân tích | 1 |
 
-Sắp thêm (theo [[PLAN]]): `identity`, `sync`, `match`, app Dioxus (desktop → Android → iOS).
+Dữ liệu app: `%LOCALAPPDATA%\\badminton-ai` (đổi bằng biến `BADMINTON_DATA`, ví dụ để chạy 2 tài khoản trên 1 máy).
 
 ## Lệnh
 
 ```powershell
+cargo run -p badminton-app          # mở app desktop
 cargo test
 cargo build --release -p badminton-cli --features directml
 .\target\release\badminton.exe calibrate videos\tran1.mp4 --at 10

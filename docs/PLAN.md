@@ -2,7 +2,7 @@
 
 ← [[00 Trang chủ]] · [[Quy tắc làm việc]]
 
-Cập nhật: 2026-12-21 · Trạng thái: **đã chốt hướng, đã rà soát mâu thuẫn**
+Cập nhật: 2026-12-22 · Trạng thái: **app desktop chạy được đầy đủ luồng; Android/iOS build qua CI**
 
 ## 1. Sản phẩm trong một câu
 App cầu lông kiểu game, **không server**: tài khoản cố định, kết bạn, tạo trận như phòng chờ, quay hoặc tự bấm điểm, ELO đơn/đôi leo hạng, xem lịch sử đấu của bạn bè. Phân tích video (di chuyển → cầu → cú đánh) chạy **trên máy người dùng, chỉ khi họ bấm**. Giữ ảnh thay cho video. Các máy đồng bộ ngang hàng khi cùng WiFi.
@@ -22,11 +22,14 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | D7 | Phân tích ưu tiên **di chuyển trước**, rồi quỹ đạo cầu, rally, cú đánh. |
 | D8 | Chỉ clone nông 3 repo cần thiết vào `research/`. |
 | D9 | **Rust cho toàn bộ** (lõi, nghiệp vụ, đồng bộ, UI Dioxus). Chỉ camera dùng bridge Swift/Kotlin mỏng. ~~AI không chạy trên điện thoại~~ → thay bởi D11. |
-| D10 | Build iOS cần **macOS + Xcode** (Mac thật hoặc runner macOS). Làm Android/desktop trước. |
+| D10 | ~~Build iOS cần Mac thật~~ → thay bởi D15. |
 | D11 | **Không server, không VPS, không tốn tiền.** Local-first, đồng bộ P2P trong WiFi, nhật ký sự kiện có chữ ký. Phân tích trên máy (hoặc trạm laptop khi chủ trận chọn gửi). |
 | D12 | **Mô hình game:** tài khoản cố định `Tên#TAG`, kết bạn, chủ trận chỉ mời bạn bè, chỉ người chơi trong trận + bạn bè của họ xem được trận. |
 | D13 | Trận xếp hạng tính ELO khi **tất cả người chơi xác nhận**. Sổ ELO cá nhân dạng chuỗi, **số nguyên, tính tất định**, bộ luật có phiên bản. |
 | D14 | Hai chế độ: **Quay tự động** / **Tự bấm điểm** (thêm video sau được). Không gì tự phân tích. Bảng tin có nhãn trạng thái + nút icon + nhấn giữ 0.5 giây để thả cảm xúc. |
+| D15 | **iOS không tốn tiền:** build IPA chưa ký trên GitHub Actions (macOS, repo công khai), chủ dự án tự ký & cài bằng Sideloadly/AltStore với Apple ID miễn phí (ký lại mỗi 7 ngày). Android: APK ký khoá tạm trong CI. |
+| D16 | **Đồng bộ:** tìm máy bằng UDP broadcast (cổng 47474) + nhập IP:cổng thủ công; truyền bằng TCP + mã hoá Noise (NN, ChaCha20-Poly1305), xác thực bằng chữ ký thiết bị trên mã băm bắt tay. Thay cho ứng viên mDNS + QUIC/iroh (nhẹ hơn, ít phụ thuộc). |
+| D17 | **Phân tích trên desktop chạy CLI `badminton` ở tiến trình riêng** (model chỉ nạp khi bấm; tắt tiến trình = giải phóng). Điện thoại chưa có phân tích (bước F) → dùng laptop làm trạm phân tích bằng cùng tài khoản. |
 
 ## 3. Lộ trình
 
@@ -34,30 +37,30 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 |---|---|---|
 | 1 | Lõi phân tích di chuyển: hiệu chỉnh sân, người + pose, tracker, chỉ số di chuyển, overlay, minimap | ✅ Xong (trên video mẫu) |
 | 1b | Công cụ bấm 4 góc sân `badminton calibrate` | ✅ Xong (chưa thử chuột thật) |
-| **A0** | ELO số nguyên + tất định + bộ luật có phiên bản | ⏭ Tiếp theo |
-| **A** | Tài khoản, kết bạn, nhật ký sự kiện, phòng chờ, xác nhận/tranh chấp, sổ ELO chuỗi, quyền xem, đồng bộ LAN giả lập 2–4 máy | Chưa |
-| B | Luật BWF + bấm điểm | Chưa |
-| C | Ảnh gợi ý + bộ sưu tập (`badminton highlights`) | Chưa |
-| C2 | Cách ly AI khi quay + test | Chưa |
-| D | App desktop Dioxus (laptop): bảng tin, trận, bấm điểm, rank, phân tích, chọn ảnh, trạm phân tích | Chưa |
-| E | App Android + camera bridge, đồng bộ với laptop | Chưa |
+| A0 | ELO số nguyên + tất định + bộ luật v1 (`crates/rating`) | ✅ Xong · 7 test |
+| A | Tài khoản 12 từ, khoá thiết bị, kết bạn, nhật ký sự kiện ký số, phòng chờ, xác nhận/tranh chấp/sửa kết quả, sổ ELO chuỗi, quyền xem (`crates/core`) | ✅ Xong · 14 test |
+| A' | Lưu SQLite + ảnh theo nội dung (`crates/store`), đồng bộ LAN có mã hoá + lọc quyền xem (`crates/sync`) | ✅ Xong · 4 test (mô phỏng 4 máy) |
+| B | Luật BWF đơn/đôi, hoàn tác, xoay vòng giao cầu đôi, đổi sân (`crates/scoring`) | ✅ Xong · 6 test |
+| C | Gợi ý ảnh đáng lưu `badminton suggest` + chọn ảnh + hỏi xoá video + bộ sưu tập | ✅ Xong (chưa chạy trọn trong app với video thật) |
+| C2 | Máy trạng thái chống chạy AI khi quay (`core::activity`) + phân tích ở tiến trình riêng | ✅ Xong · 3 test |
+| D | App Dioxus: tạo tài khoản, bạn bè quanh đây, phòng chờ, xếp đội, bấm điểm, quay/nhập tỷ số, xác nhận, ELO, bảng tin + cảm xúc (nhấn giữ 0.5s) + bình luận, xếp hạng, hồ sơ, sổ ELO, phân tích, chọn ảnh | ✅ Desktop chạy thật (2 bản app, 1 máy) |
+| E | Android (APK qua CI) | 🔄 CI build; chưa cài thử trên máy thật |
 | F | Model nhẹ trên điện thoại, đo thời gian và nhiệt độ thật | Chưa |
-| G | iOS (cần Mac) | Chưa |
-| Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện | Chưa |
+| G | iOS (IPA chưa ký qua CI + Sideloadly) | 🔄 CI build; chưa cài thử trên iPhone |
+| Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 
-## 4. Trạng thái code (2026-12-21)
+## 4. Trạng thái code (2026-12-22)
 
-**Xong:**
-- Rust 1.100.1 + VS Build Tools. Workspace 6 crate, **25 test pass**.
-- Model YOLOX-m + RTMPose-m (Apache-2.0, ONNX, 149MB) trong `models/`.
-- `badminton calibrate`: cửa sổ bấm 4 góc, kính lúp, xem trước vạch sân, lưu `<video>.court.json`.
-- `badminton analyze`: video → người + pose → điểm chân → toạ độ sân → tracker → di chuyển. Xuất `overlay.mp4`, `movement.json`, `tracks.csv`. GPU DirectML 14.3 khung/s.
+**Xong:** 10 crate + app, 60 test pass. Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
 
 **Hạn chế đã biết:**
 - Chưa test video iPhone thật; chưa đo sai số vị trí (mục tiêu < 30cm); đánh đôi chưa test video thật.
-- Crate `rating` hiện dùng số thực → **phải đổi** sang số nguyên tất định (bước A0) trước khi dùng cho đồng bộ.
-- Tiền xử lý ảnh chạy 1 luồng CPU, còn tối ưu được.
-- Chưa có git.
+- Android/iOS: mới build qua CI, **chưa cài thử trên máy thật**. Nút "Quay" dùng ô chọn file có `capture` (mở camera của hệ điều hành) — chưa kiểm chứng trên WebView Android/iOS.
+- iOS chặn broadcast/multicast nếu không có quyền đặc biệt của Apple → trên iPhone có thể không tự thấy nhau; dùng "Kết nối bằng địa chỉ IP" (cần thêm Bonjour sau).
+- APK ký bằng khoá tạm mỗi lần build → cài bản mới phải gỡ bản cũ (mất dữ liệu trên máy đó; khôi phục bằng 12 từ + đồng bộ từ bạn bè).
+- 12 từ khôi phục lưu dạng chữ thường trong SQLite của app (chưa dùng Keychain/Keystore).
+- Sửa kết quả SAU khi đã tính ELO (mục 11.2) chưa làm — hiện kết quả bị khoá hẳn.
+- Chưa có thu hồi thiết bị trong giao diện (đã có trong lõi).
 
 ## 5. Rủi ro
 - Model train trên video TV chuyên nghiệp; video điện thoại sân phong trào có thể kém chính xác hơn → cần video thật để đo.

@@ -1,6 +1,6 @@
 ---
 tags: [mở]
-cập_nhật: 2026-12-21
+cập_nhật: 2026-12-22
 ---
 # Câu hỏi mở & rủi ro cần kiểm chứng
 
@@ -15,6 +15,10 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] Dioxus + camera trên iOS chạy được không (PoC qua GitHub Actions + sideload).
 - [ ] Công cụ `calibrate`: thao tác chuột/phím thật có mượt không.
 - [ ] Hạn mức build macOS miễn phí của GitHub Actions hiện tại (repo công khai: được cho là không giới hạn phút).
+
+- [ ] APK/IPA từ CI cài và chạy được trên điện thoại thật; WebView có mở camera qua `<input capture>` không.
+- [ ] iPhone: UDP broadcast bị iOS chặn (cần quyền multicast của Apple) → cần Bonjour (NWBrowser) hoặc dùng nhập IP.
+- [ ] Khoá ký Android cố định: lưu trong GitHub Secrets (chủ dự án cần tự đặt hoặc cho phép) để cài bản mới không phải gỡ bản cũ.
 
 ## Chưa chốt
 - [ ] License mã nguồn của repo (đang công khai **không kèm license** = giữ mọi bản quyền; người khác chỉ xem được, không được phép dùng lại).

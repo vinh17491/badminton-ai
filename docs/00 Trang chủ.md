@@ -1,6 +1,6 @@
 ---
 tags: [moc]
-cập_nhật: 2026-12-21
+cập_nhật: 2026-12-22
 ---
 # 🏸 Badminton AI — Trang chủ
 
@@ -22,6 +22,6 @@ App cầu lông kiểu game, **không server**: tài khoản cố định `Tên#
 | [[REPOSITORY_RESEARCH]] | Khảo sát repo, license | Tham khảo |
 
 ## Đang ở đâu (cập nhật mỗi phiên)
-- **Đã xong:** lõi phân tích di chuyển (`badminton analyze`), công cụ bấm 4 góc sân (`badminton calibrate`), ELO bản đầu (còn dùng số thực). 25 test pass.
-- **Repo:** https://github.com/vinh17491/badminton-ai (công khai, nhánh `main`). Vault Obsidian = thư mục `docs/`.
-- **Bước tiếp theo:** PoC iOS (camera quay 10 giây, build bằng GitHub Actions, bạn tự sideload) → A0 (ELO số nguyên tất định) → A (tài khoản, kết bạn, đồng bộ).
+- **Đã xong (2026-12-22):** app Dioxus đầy đủ luồng chính (tài khoản 12 từ, bạn bè qua WiFi, phòng chờ, bấm điểm BWF, xác nhận/tranh chấp, ELO số nguyên, bảng tin + cảm xúc + bình luận, xếp hạng, video, phân tích, chọn ảnh, xoá video). Chạy thật trên Windows với hai tài khoản. 60 test pass.
+- **Repo:** https://github.com/vinh17491/badminton-ai (công khai). CI build APK Android, IPA iOS chưa ký, zip Windows → Release `latest-build`.
+- **Bước tiếp theo:** cài thử APK/IPA trên máy thật; quay video iPhone thật để đo độ chính xác; Bonjour cho iOS; model nhẹ chạy trên điện thoại (F).
