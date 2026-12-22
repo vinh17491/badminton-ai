@@ -4,6 +4,7 @@
 
 pub mod activity;
 pub mod event;
+pub mod group;
 pub mod identity;
 pub mod state;
 

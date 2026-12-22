@@ -25,3 +25,6 @@
 *.pt
 *.pth
 *.court.json
+
+# Tên + mật khẩu tài khoản test (chỉ ở máy chủ dự án)
+*.local.json

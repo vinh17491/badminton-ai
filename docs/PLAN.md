@@ -30,6 +30,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | D15 | **iOS không tốn tiền:** build IPA chưa ký trên GitHub Actions (macOS, repo công khai), chủ dự án tự ký & cài bằng Sideloadly/AltStore với Apple ID miễn phí (ký lại mỗi 7 ngày). Android: APK ký khoá tạm trong CI. |
 | D16 | **Đồng bộ:** tìm máy bằng UDP broadcast (cổng 47474) + nhập IP:cổng thủ công; truyền bằng TCP + mã hoá Noise (NN, ChaCha20-Poly1305), xác thực bằng chữ ký thiết bị trên mã băm bắt tay. Thay cho ứng viên mDNS + QUIC/iroh (nhẹ hơn, ít phụ thuộc). |
 | D17 | **Phân tích trên desktop chạy CLI `badminton` ở tiến trình riêng** (model chỉ nạp khi bấm; tắt tiến trình = giải phóng). Điện thoại chưa có phân tích (bước F) → dùng laptop làm trạm phân tích bằng cùng tài khoản. |
+| D18 | **Nhóm tài khoản tạo sẵn, đăng nhập bằng tên + mật khẩu** (theo yêu cầu chủ dự án, để dễ test), chạy song song với tạo mới/12 từ. Vẫn không server: tên + mật khẩu → Argon2id → 12 từ. Hồ sơ, bạn bè, admin nằm trong gói mã hoá đóng kèm app. **Admin chỉ là vai trò hiển thị**, không vượt quyền chủ trận và không sửa ELO (giữ A6, A8). Chi tiết: [[LOCAL_FIRST]] 10.1. |
 
 ## 3. Lộ trình
 
@@ -39,6 +40,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | 1b | Công cụ bấm 4 góc sân `badminton calibrate` | ✅ Xong (chưa thử chuột thật) |
 | A0 | ELO số nguyên + tất định + bộ luật v1 (`crates/rating`) | ✅ Xong · 7 test |
 | A | Tài khoản 12 từ, khoá thiết bị, kết bạn, nhật ký sự kiện ký số, phòng chờ, xác nhận/tranh chấp/sửa kết quả, sổ ELO chuỗi, quyền xem (`crates/core`) | ✅ Xong · 14 test |
+| A2 | Đăng nhập tên + mật khẩu cho nhóm tạo sẵn (`core::group`, D18) | ✅ Xong · 2 test + 1 test cần file mật khẩu |
 | A' | Lưu SQLite + ảnh theo nội dung (`crates/store`), đồng bộ LAN có mã hoá + lọc quyền xem (`crates/sync`) | ✅ Xong · 4 test (mô phỏng 4 máy) |
 | B | Luật BWF đơn/đôi, hoàn tác, xoay vòng giao cầu đôi, đổi sân (`crates/scoring`) | ✅ Xong · 6 test |
 | C | Gợi ý ảnh đáng lưu `badminton suggest` + chọn ảnh + hỏi xoá video + bộ sưu tập | ✅ Chạy trọn trong app với video mẫu |
@@ -51,7 +53,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 
 ## 4. Trạng thái code (2026-12-22)
 
-**Xong:** 10 crate + app, 55 test pass (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
+**Xong:** 10 crate + app, 57 test pass + 1 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
 
 **Hạn chế đã biết:**
 - Chưa test video iPhone thật; chưa đo sai số vị trí (mục tiêu < 30cm); đánh đôi chưa test video thật.

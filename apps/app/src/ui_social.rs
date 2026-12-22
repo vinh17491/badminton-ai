@@ -15,6 +15,8 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
     let mut name = use_signal(String::new);
     let mut avatar = use_signal(|| "🏸".to_string());
     let mut restore = use_signal(|| false);
+    let mut login = use_signal(|| false);
+    let mut password = use_signal(String::new);
     let mut phrase = use_signal(String::new);
     let mut created = use_signal(|| None::<String>);
 
@@ -40,10 +42,17 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
             h1 { "🏸 Badminton AI" }
             p { class: "muted", "Ghi trận, leo hạng ELO cùng bạn bè. Không cần server: dữ liệu nằm trên máy bạn và tự đồng bộ khi gặp bạn bè cùng WiFi." }
             div { class: "seg",
-                button { class: if !restore() { "on" } else { "" }, onclick: move |_| restore.set(false), "Tạo tài khoản" }
-                button { class: if restore() { "on" } else { "" }, onclick: move |_| restore.set(true), "Khôi phục" }
+                button { class: if !restore() && !login() { "on" } else { "" }, onclick: move |_| { restore.set(false); login.set(false) }, "Tạo mới" }
+                button { class: if login() { "on" } else { "" }, onclick: move |_| { restore.set(false); login.set(true) }, "Đăng nhập" }
+                button { class: if restore() { "on" } else { "" }, onclick: move |_| { restore.set(true); login.set(false) }, "Khôi phục" }
             }
-            if restore() {
+            if login() {
+                label { "Tên" }
+                input { value: "{name}", placeholder: "Gõ có dấu hay không dấu đều được", autocapitalize: "none", oninput: move |e| name.set(e.value()) }
+                label { "Mật khẩu" }
+                input { r#type: "password", value: "{password}", oninput: move |e| password.set(e.value()) }
+                p { class: "muted small", "Dành cho tài khoản nhóm đã tạo sẵn." }
+            } else if restore() {
                 label { "12 từ khôi phục" }
                 textarea { value: "{phrase}", placeholder: "word1 word2 … word12", oninput: move |e| phrase.set(e.value()) }
                 label { "Tên hiển thị (để trống = lấy lại tên cũ khi đồng bộ)" }
@@ -61,8 +70,15 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
             }
             button {
                 class: "primary big",
-                disabled: if restore() { phrase().split_whitespace().count() != 12 } else { name().trim().is_empty() },
+                disabled: if login() { name().trim().is_empty() || password().is_empty() } else if restore() { phrase().split_whitespace().count() != 12 } else { name().trim().is_empty() },
                 onclick: move |_| {
+                    if login() {
+                        match backend::login(&name(), &password()) {
+                            Ok(_) => { net::start(); c.refresh(); done.set(true) }
+                            Err(e) => c.say(format!("{e:#}")),
+                        }
+                        return;
+                    }
                     let r = if restore() {
                         backend::create_account(Some(&phrase()), &name(), &avatar())
                     } else {
@@ -74,7 +90,7 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
                         Err(e) => c.say(format!("{e:#}")),
                     }
                 },
-                if restore() { "Khôi phục tài khoản" } else { "Tạo tài khoản" }
+                if login() { "Vào app" } else if restore() { "Khôi phục tài khoản" } else { "Tạo tài khoản" }
             }
         }
     }
@@ -336,6 +352,7 @@ pub fn Profile() -> Element {
             div { class: "row",
                 span { class: "avatar", "{avatar}" }
                 b { "{display_name(&name(), &me)}" }
+                if backend::is_admin(&me) { span { class: "pill info", "👑 Admin" } }
             }
             label { "Tên hiển thị" }
             input { value: "{name}", maxlength: "24", oninput: move |e| name.set(e.value()) }

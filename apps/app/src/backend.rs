@@ -4,7 +4,7 @@
 use anyhow::{Result, anyhow};
 use badminton_core::activity::Controller;
 use badminton_core::event::{Body, Event};
-use badminton_core::identity::Identity;
+use badminton_core::identity::{AccountId, Identity};
 use badminton_core::state::State;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -73,6 +73,33 @@ pub fn create_account(phrase: Option<&str>, name: &str, avatar: &str) -> Result<
     Ok(id)
 }
 
+/// Gói tài khoản tạo sẵn (đã mã hoá) — tạo bằng `make_group`, xem docs/LOCAL_FIRST.md 10.1.
+const GROUP: &str = include_str!("group.json");
+
+/// Đăng nhập tài khoản tạo sẵn bằng tên + mật khẩu. Kèm luôn hồ sơ và bạn bè của cả nhóm.
+pub fn login(name: &str, password: &str) -> Result<Identity> {
+    if identity().is_some() {
+        return Err(anyhow!("máy này đã có tài khoản"));
+    }
+    let pack: badminton_core::group::Pack = serde_json::from_str(GROUP)?;
+    let l = pack.login(name, password).ok_or_else(|| anyhow!("Sai tên hoặc mật khẩu"))?;
+    {
+        // Nạp trước khi tạo danh tính để số thứ tự của khoá gốc nối tiếp gói.
+        let mut s = store();
+        for e in &l.events {
+            s.insert(e)?;
+        }
+        s.kv_set("group_admins", &serde_json::to_string(&l.admins)?)?;
+    }
+    create_account(Some(&l.phrase), "", "")
+}
+
+/// Admin của nhóm tạo sẵn. Chỉ là vai trò hiển thị: KHÔNG có quyền sửa trận của người khác.
+pub fn is_admin(id: &AccountId) -> bool {
+    let v = store().kv_get("group_admins").ok().flatten().unwrap_or_default();
+    serde_json::from_str::<Vec<AccountId>>(&v).unwrap_or_default().contains(id)
+}
+
 /// Ký và lưu một sự kiện của mình.
 pub fn emit(body: Body) -> Result<Event> {
     let id = identity().ok_or_else(|| anyhow!("chưa có tài khoản"))?;
@@ -89,4 +116,34 @@ pub fn build_state() -> State {
 
 pub fn now_ms() -> u64 {
     badminton_core::event::now_ms()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Đăng nhập thật qua đúng đường app dùng. Cần `test-accounts.local.json` (không có trong git):
+    /// `LOGIN_AS=<tên> BADMINTON_DATA=<thư mục trống> cargo test -p badminton-app -- --ignored group_login`
+    #[test]
+    #[ignore = "cần file mật khẩu chỉ có ở máy chủ dự án"]
+    fn group_login() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-accounts.local.json");
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let name = std::env::var("LOGIN_AS").expect("đặt LOGIN_AS");
+        assert!(std::env::var("BADMINTON_DATA").is_ok(), "phải dùng thư mục dữ liệu riêng");
+        let pw = v["password"].as_str().unwrap();
+        let members = v["members"].as_array().unwrap();
+        let expect = members.iter().find(|m| m["name"] == name.as_str()).expect("tên có trong file");
+
+        init().unwrap();
+        assert!(login(&name, "sai-mat-khau").is_err());
+        assert!(identity().is_none(), "sai mật khẩu không được tạo tài khoản");
+        let me = login(&name, pw).unwrap().account();
+        let st = build_state();
+        assert_eq!(st.rejected, 0);
+        assert_eq!(st.name(&me), name);
+        assert_eq!(st.friends_of(&me).len(), members.len() - 1);
+        assert_eq!(is_admin(&me), expect["admin"].as_bool().unwrap());
+        assert_eq!(st.accounts.keys().filter(|id| is_admin(id)).count(), 1);
+    }
 }

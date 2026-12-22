@@ -34,7 +34,7 @@ PhotosPublished · MediaDeleted · ReactionAdded · CommentAdded · MatchNoteEdi
 Mỗi máy chỉ có dữ liệu của bạn bè, không có dữ liệu của cả thế giới, nên **không thể** tính lại ELO từ toàn bộ trận. ELO dùng **sổ ELO cá nhân dạng chuỗi**, chi tiết ở **mục 10.4**.
 
 ### 2.3 Chống gian lận khi không có server
-Không có admin, nên một người có thể tự tạo trận giả "mình thắng" để leo rank. Quy tắc:
+Không ai có quyền quyết định kết quả thay người khác (kể cả tài khoản mang huy hiệu Admin, xem 10.1), nên một người có thể tự tạo trận giả "mình thắng" để leo rank. Quy tắc:
 - Trận xếp hạng chỉ tính ELO khi **tất cả người chơi trong trận** ký `ResultConfirmed` trên máy của họ (mục 10.4).
 - Trận chưa đủ xác nhận vẫn hiện trong lịch sử với nhãn **"Chờ xác nhận"**.
 - Bất kỳ người chơi nào trong trận cũng có thể bấm **"Không đúng"** (`ResultDisputed`). Khi đó trận bị treo và không tính ELO cho tới khi chủ trận sửa kết quả và **mọi người xác nhận lại**.
@@ -162,6 +162,11 @@ Bước A–D làm hết được trên laptop hiện tại, test trước toàn
 - Đổi tên hiển thị thì ID **không đổi**. Mọi lịch sử, ELO, bạn bè vẫn gắn theo ID, không bị lệch.
 - **Không có tên gõ tự do trong trận.** Mọi người chơi trong trận đều là một tài khoản thật.
 - Khôi phục: nhập 12 từ trên máy mới → khoá gốc được tạo lại → máy mới tự đồng bộ lại lịch sử từ **máy bạn bè** (họ có bản sao những trận được phép xem) và từ thiết bị khác của chính mình.
+- **Nhóm tạo sẵn (D18):** app đóng kèm `apps/app/src/group.json`, là gói **đã mã hoá** chứa hồ sơ, quan hệ bạn bè ký sẵn và danh sách admin. Tab "Đăng nhập" nhận tên (có dấu hay không đều được) + mật khẩu, ra cùng tài khoản trên mọi máy. Sai mật khẩu thì không mở được gói, nên không sinh tài khoản lạ.
+  - Tên thành viên và mật khẩu chỉ nằm ở `test-accounts.local.json` trên máy chủ dự án (không vào git). Tạo lại gói: `cargo run --release -p badminton-core --example make_group -- test-accounts.local.json apps/app/src/group.json`.
+  - **Đổi tên hoặc mật khẩu rồi tạo lại gói = tài khoản mới** (ID khác), không giữ ELO cũ.
+  - Mật khẩu chung nghĩa là ai trong nhóm cũng vào được tài khoản của nhau. Chỉ dùng để test.
+  - Admin: huy hiệu "👑 Admin" ở màn hình Tôi. Không có quyền sửa trận hay ELO của người khác.
 
 ### 10.2 Kết bạn
 - Lần đầu kết bạn phải **ở gần nhau**: quét QR trên máy người kia, hoặc chọn từ danh sách "người chơi quanh đây" cùng WiFi.

@@ -23,6 +23,8 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] Khoá ký Android cố định: lưu trong GitHub Secrets (chủ dự án cần tự đặt hoặc cho phép) để cài bản mới không phải gỡ bản cũ.
 
 ## Chưa chốt
+- [ ] Admin có cần quyền thật không (ví dụ khoá thành viên, sửa trận)? Hiện chỉ là huy hiệu; cho quyền sửa trận/ELO là đổi luật A6, A8.
+- [ ] Trước khi dùng thật: đổi mật khẩu chung thành mật khẩu riêng từng người (sẽ ra tài khoản mới).
 - [ ] License mã nguồn của repo (đang công khai **không kèm license** = giữ mọi bản quyền; người khác chỉ xem được, không được phép dùng lại).
 - [ ] Bạn bè dùng iPhone cài app thế nào lâu dài (sideload ký lại mỗi 7 ngày, hay Apple Developer 99 USD/năm).
 - [ ] Có cho chủ trận cấp quyền "thêm video" cho người chơi khác không ([[LOCAL_FIRST]] 11.6).

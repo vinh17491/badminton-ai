@@ -9,6 +9,17 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-22 — Phiên 4 (nhóm tài khoản tạo sẵn)
+**Đã làm**
+- Quyết định D18: đăng nhập tên + mật khẩu cho nhóm tạo sẵn (`core::group`, tab "Đăng nhập", huy hiệu Admin). 7 tài khoản, 1 admin, tất cả là bạn của nhau.
+
+**Test:** 57 pass. Test đăng nhập `group_login` (cần file mật khẩu) chạy riêng cho từng tài khoản: 7/7 pass, gồm cả sai mật khẩu bị từ chối. Chạy app thật hai tài khoản: đủ 6 bạn, thấy nhau, lời mời vào trận tới máy kia.
+
+**Chưa kiểm chứng**
+- Gõ mật khẩu và bấm "Vào app" bằng tay trong giao diện (công cụ tự động không được gõ vào ô mật khẩu). Đăng nhập trên điện thoại.
+
+---
+
 ## 2026-12-22 — Phiên 3 (kiểm thử toàn bộ, sửa lỗi)
 **Đã kiểm chứng (chạy thật)**
 - 55 test tự động pass (trước ghi 60 là đếm sai; thêm test trận đôi xếp hạng + test đọc movement.json).
