@@ -3,7 +3,10 @@
 
 mod analysis;
 mod backend;
+#[cfg_attr(target_arch = "wasm32", path = "net_web.rs")]
 mod net;
+#[cfg_attr(target_arch = "wasm32", path = "ui_connect_web.rs")]
+mod ui_connect;
 mod ui_match;
 mod ui_social;
 mod ui_feed;
@@ -13,6 +16,16 @@ use dioxus::prelude::*;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+
+/// Bản chạy trong trình duyệt (thêm vào màn hình chính, không cần cài).
+pub const WEB: bool = cfg!(target_arch = "wasm32");
+
+pub async fn sleep(d: Duration) {
+    #[cfg(target_arch = "wasm32")]
+    gloo_timers::future::sleep(d).await;
+    #[cfg(not(target_arch = "wasm32"))]
+    tokio::time::sleep(d).await;
+}
 
 const CSS: &str = include_str!("style.css");
 
@@ -63,6 +76,29 @@ pub fn ctx() -> Ctx {
     use_context::<Ctx>()
 }
 
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        let msg = info.to_string();
+        web_sys::console::error_1(&msg.as_str().into());
+        if let Some(w) = web_sys::window() {
+            let _ = w.alert_with_message(&format!("App gặp lỗi. Dữ liệu đã lưu vẫn còn, hãy tắt hẳn app rồi mở lại.\n\n{msg}"));
+        }
+    }));
+    wasm_bindgen_futures::spawn_local(async {
+        match backend::init_web().await {
+            Ok(()) => dioxus::launch(App),
+            Err(e) => {
+                let body = web_sys::window().and_then(|w| w.document()).and_then(|d| d.body());
+                if let Some(b) = body {
+                    b.set_text_content(Some(&format!("Không mở được dữ liệu: {e:#}. Hãy tắt chế độ duyệt riêng tư rồi mở lại.")));
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() {
     if let Err(e) = backend::init() {
         eprintln!("Không mở được dữ liệu: {e:#}");
@@ -102,13 +138,17 @@ fn App() -> Element {
         let mut last = backend::CHANGED.load(Ordering::SeqCst);
         let mut tick = c.tick;
         loop {
-            tokio::time::sleep(Duration::from_millis(600)).await;
+            sleep(Duration::from_millis(600)).await;
             let now = backend::CHANGED.load(Ordering::SeqCst);
             if now != last {
                 last = now;
                 c.refresh();
             }
             tick += 1;
+            #[cfg(target_arch = "wasm32")]
+            if let Some(e) = store::Store::write_error() {
+                c.say(format!("⚠️ KHÔNG lưu được dữ liệu vào máy: {e}"));
+            }
         }
     });
     // Tự ẩn thông báo.
@@ -116,7 +156,7 @@ fn App() -> Element {
         if toast.read().is_some() {
             let mut t = toast;
             spawn(async move {
-                tokio::time::sleep(Duration::from_secs(4)).await;
+                sleep(Duration::from_secs(4)).await;
                 t.set(None);
             });
         }

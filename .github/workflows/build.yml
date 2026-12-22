@@ -3,6 +3,7 @@
 # - android: APK (ký bằng khoá tạm sinh mỗi lần build → cài bản mới cần gỡ bản cũ)
 # - ios:     IPA CHƯA KÝ → tự ký & cài bằng Sideloadly/AltStore với Apple ID của bạn
 # - windows: app desktop + công cụ phân tích (zip)
+# - web:     bản chạy trong trình duyệt → GitHub Pages (iPhone/Android không cần cài, không cần dây)
 # Bản build mới nhất được đăng ở Release "latest-build".
 name: build
 
@@ -217,6 +218,37 @@ jobs:
         with:
           name: ios-smoke
           path: smoke-out/
+
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            . -> target/web
+      - name: Cài wasm-bindgen đúng phiên bản trong Cargo.lock
+        run: |
+          V=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | grep version | cut -d'"' -f2)
+          wasm-bindgen --version 2>/dev/null | grep -qF "$V" || cargo install wasm-bindgen-cli --locked --force --version "$V"
+      - run: bash web/build.sh
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/site
+      - id: deploy
+        uses: actions/deploy-pages@v4
 
   release:
     needs: [test, android, ios, windows]

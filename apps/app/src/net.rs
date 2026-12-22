@@ -29,6 +29,9 @@ pub struct Shared {
     pub error: Option<String>,
 }
 
+/// Máy im lặng quá số giây này coi như đã đi.
+pub const ALIVE_S: u64 = 15;
+
 static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();
 static STARTED: AtomicBool = AtomicBool::new(false);
 static KICK: AtomicBool = AtomicBool::new(false);

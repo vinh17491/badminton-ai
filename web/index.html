@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Badminton AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1419">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Badminton AI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>body{margin:0;background:#0f1419;color:#e8eef4;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}#load{padding:40vh 20px;text-align:center}</style>
+</head>
+<body>
+<div id="main"><div id="load">🏸 Đang mở…</div></div>
+<script type="module">
+  import init from "./app.js";
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  init().then(() => document.getElementById("load")?.remove()).catch((e) => {
+    document.getElementById("load").textContent = "Không mở được app: " + e + ". Hãy cập nhật iOS/trình duyệt.";
+  });
+</script>
+</body>
+</html>

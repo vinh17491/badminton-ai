@@ -101,3 +101,6 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: left; }
 .file-btn { position: relative; overflow: hidden; display: block; text-align: center; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.qr { background: #fff; border-radius: 12px; padding: 10px; margin: 10px auto; max-width: 320px; }
+.qr svg { display: block; width: 100%; height: auto; }
+.cam { width: 100%; border-radius: 12px; background: #000; margin: 10px 0; }

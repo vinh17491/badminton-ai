@@ -43,6 +43,7 @@ Không ai có quyền quyết định kết quả thay người khác (kể cả
 - **Tìm nhau trong WiFi:** mDNS (giống cách máy in, AirPlay tự hiện trong mạng).
 - **Truyền:** QUIC có mã hoá. Ứng viên là thư viện **iroh** (Rust, MIT/Apache), chuyên kết nối P2P. Chỉ bật chế độ mạng nội bộ, không dùng relay qua internet.
 - **Không có "nhóm" hay "QR nhóm".** Quan hệ duy nhất là **bạn bè** (mục 10.2). Khi kết nối, hai máy xác thực danh tính bằng khoá. Máy chỉ gửi những gì máy kia được phép xem (mục 10.5). Máy lạ cùng WiFi không nhận được gì.
+- **Bản web (D19):** trình duyệt không có UDP/TCP nên không tự dò được máy. Hai máy ghép đôi bằng QR (mã mời → mã trả lời) rồi nối thẳng bằng WebRTC, chạy cùng giao thức mã hoá + lọc quyền xem ở trên. Phiên được giữ mở, có thay đổi là đồng bộ ngay. Đánh đôi: một máy nối lần lượt với 3 máy còn lại.
 - Android cần bật "multicast lock" để mDNS hoạt động. iOS cần quyền "Mạng cục bộ".
 - **Giới hạn iPhone:** iOS không cho app chạy ngầm liên tục, nên đồng bộ diễn ra **khi mở app**. Lần đầu iOS sẽ hỏi quyền "Mạng cục bộ".
 

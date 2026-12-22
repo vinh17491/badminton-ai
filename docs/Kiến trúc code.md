@@ -16,11 +16,11 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]] · [[LOCAL_FIRST]]
 | `crates/movement` | Quãng đường (điểm neo chống rung), tốc độ, heatmap, 9 vùng; "không đủ dữ liệu" nếu đo < 60% | 6 |
 | `crates/rating` | ELO số nguyên tất định, bộ luật v1, hạng | 7 |
 | `crates/scoring` | Luật BWF đơn/đôi, hoàn tác, giao cầu, đổi sân | 6 |
-| `crates/core` | Danh tính 12 từ, sự kiện ký số, trạng thái (bạn bè, trận, ELO, quyền xem), máy trạng thái chống AI khi quay | 14 |
-| `crates/store` | SQLite (sự kiện, danh tính, nháp), ảnh theo nội dung, video gốc cục bộ | 2 |
-| `crates/sync` | Tìm máy (UDP 47474), đồng bộ TCP + Noise, lọc theo quyền xem | 2 |
+| `crates/core` | Danh tính 12 từ, sự kiện ký số, trạng thái (bạn bè, trận, ELO, quyền xem), máy trạng thái chống AI khi quay | 17 |
+| `crates/store` | `native`: SQLite + thư mục ảnh/video. `web`: bộ nhớ + IndexedDB (`idb.js`, mỗi thao tác một giao dịch) | 2 |
+| `crates/sync` | Tìm máy (UDP 47474), đồng bộ mã hoá Noise, lọc theo quyền xem. Đường truyền là trait `Link`: TCP (`tcp.rs`) hoặc WebRTC (app web); `session` giữ phiên mở | 3 |
 | `apps/cli` | Lệnh `badminton`: `calibrate`, `analyze`, `suggest`, `frame` | 4 |
-| `apps/app` | App Dioxus (desktop/Android/iOS): toàn bộ giao diện; gọi CLI để phân tích | 1 |
+| `apps/app` | App Dioxus (desktop/Android/iOS): toàn bộ giao diện; gọi CLI để phân tích. Bản web thay `net.rs`/`ui_connect.rs` bằng `net_web.rs`/`ui_connect_web.rs` + `rtc.js` | 3 |
 
 Dữ liệu app: `%LOCALAPPDATA%\\badminton-ai` (đổi bằng biến `BADMINTON_DATA`, ví dụ để chạy 2 tài khoản trên 1 máy).
 
@@ -29,6 +29,7 @@ Dữ liệu app: `%LOCALAPPDATA%\\badminton-ai` (đổi bằng biến `BADMINTON
 ```powershell
 cargo run -p badminton-app          # mở app desktop
 cargo test
+bash web/build.sh                    # bản web → target/site (FAST=1: build nhanh để thử)
 cargo build --release -p badminton-cli --features directml
 .\target\release\badminton.exe calibrate videos\tran1.mp4 --at 10
 .\target\release\badminton.exe analyze videos\tran1.mp4 --gpu --fps 30 --out out\tran1

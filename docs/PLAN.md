@@ -31,6 +31,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | D16 | **Đồng bộ:** tìm máy bằng UDP broadcast (cổng 47474) + nhập IP:cổng thủ công; truyền bằng TCP + mã hoá Noise (NN, ChaCha20-Poly1305), xác thực bằng chữ ký thiết bị trên mã băm bắt tay. Thay cho ứng viên mDNS + QUIC/iroh (nhẹ hơn, ít phụ thuộc). |
 | D17 | **Phân tích trên desktop chạy CLI `badminton` ở tiến trình riêng** (model chỉ nạp khi bấm; tắt tiến trình = giải phóng). Điện thoại chưa có phân tích (bước F) → dùng laptop làm trạm phân tích bằng cùng tài khoản. |
 | D18 | **Nhóm tài khoản tạo sẵn, đăng nhập bằng tên + mật khẩu** (theo yêu cầu chủ dự án, để dễ test), chạy song song với tạo mới/12 từ. Vẫn không server: tên + mật khẩu → Argon2id → 12 từ. Hồ sơ, bạn bè, admin nằm trong gói mã hoá đóng kèm app. **Admin chỉ là vai trò hiển thị**, không vượt quyền chủ trận và không sửa ELO (giữ A6, A8). Chi tiết: [[LOCAL_FIRST]] 10.1. |
+| D19 | **Bản web (PWA) cho điện thoại**, vì iPhone không cài app miễn phí được nếu không có máy tính (chủ dự án: "có vài người chỉ có mỗi điện thoại"). Cùng code Rust biên dịch sang WebAssembly, đặt trên GitHub Pages (chỉ chứa app tĩnh, **không nhận dữ liệu người chơi** → vẫn đúng luật không server). Dữ liệu ở IndexedDB. Đồng bộ bằng WebRTC nối thẳng, ghép đôi bằng 2 lần quét QR, không STUN/TURN. |
 
 ## 3. Lộ trình
 
@@ -49,18 +50,21 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | E | Android (APK qua CI) | ✅ Build + mở được trên máy ảo Android 13 (CI) · chưa thử máy thật |
 | F | Model nhẹ trên điện thoại, đo thời gian và nhiệt độ thật | Chưa |
 | G | iOS (IPA chưa ký qua CI + Sideloadly) | ✅ Build + mở được trên iPhone Simulator (CI) · chưa thử iPhone thật |
+| G2 | Bản web cho iPhone/Android (https://vinh17491.github.io/badminton-ai/) | ✅ Chạy trọn trên trình duyệt máy tính (đăng nhập, trận xếp hạng, đồng bộ WebRTC, quét QR bằng camera giả, offline) · chưa thử điện thoại thật |
+| H | Nối bản web với bản cài (để laptop phân tích video của trận tạo trên web) | Chưa |
 | Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 
 ## 4. Trạng thái code (2026-12-22)
 
-**Xong:** 10 crate + app, 57 test pass + 1 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
+**Xong:** 10 crate + app, 58 test pass + 1 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
 
 **Hạn chế đã biết:**
 - Chưa test video iPhone thật; chưa đo sai số vị trí (mục tiêu < 30cm); đánh đôi chưa test video thật.
 - Android/iOS: mở được trên máy ảo, **chưa cài thử trên máy thật**. Nút "Quay" dùng ô chọn file có `capture` (mở camera của hệ điều hành) — chưa kiểm chứng trên WebView Android/iOS.
 - iOS chặn broadcast/multicast nếu không có quyền đặc biệt của Apple → trên iPhone có thể không tự thấy nhau; dùng "Kết nối bằng địa chỉ IP" (cần thêm Bonjour sau).
 - APK ký bằng khoá tạm mỗi lần build → cài bản mới phải gỡ bản cũ (mất dữ liệu trên máy đó; khôi phục bằng 12 từ + đồng bộ từ bạn bè).
-- Bấm 4 góc sân và nhấn giữ thả cảm xúc chưa kiểm chứng bằng chuột thật.
+- Bản web: chưa thêm/phân tích video; không đồng bộ được với bản cài; phải quét QR lại mỗi lần tắt màn hình hoặc rời app.
+- Bấm 4 góc sân chưa kiểm chứng bằng chuột thật.
 - 12 từ khôi phục lưu dạng chữ thường trong SQLite của app (chưa dùng Keychain/Keystore).
 - Sửa kết quả SAU khi đã tính ELO (mục 11.2) chưa làm — hiện kết quả bị khoá hẳn.
 - Chưa có thu hồi thiết bị trong giao diện (đã có trong lõi).

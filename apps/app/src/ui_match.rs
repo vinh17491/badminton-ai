@@ -149,7 +149,7 @@ fn Lobby(m: Rc<Match>) -> Element {
                     button { class: "grow", onclick: move |_| { c.act(Body::InviteDeclined { match_id: d.clone() }); }, "Từ chối" }
                 }
             } else {
-                p { class: "muted small", "Chờ mọi người bấm Tham gia trên máy của họ. Hai máy cần cùng WiFi để lời mời và câu trả lời được chuyển đi (tự động khi mở app)." }
+                p { class: "muted small", "Chờ mọi người bấm Tham gia trên máy của họ. Hai máy cần cùng WiFi để lời mời và câu trả lời được chuyển đi" if crate::WEB { ", và đã nối với nhau ở tab Bạn bè." } else { " (tự động khi mở app)." } }
                 if !m.declined.is_empty() {
                     p { class: "small", style: "color:var(--bad)", "Có người từ chối — huỷ trận và tạo trận mới với người khác." }
                 }
@@ -538,6 +538,9 @@ fn Recorder(m: Rc<Match>) -> Element {
     if m.has_video() {
         return rsx! { div { class: "card small", "🎥 Đã có video trận. Nhập tỷ số bên dưới để kết thúc trận." } };
     }
+    if crate::WEB {
+        return rsx! { div { class: "card small", "🎥 Quay bằng app Camera của điện thoại, xong quay lại đây nhập tỷ số." } };
+    }
     rsx! {
         div { class: "card",
             h3 { "🎥 Quay trận" }
@@ -593,7 +596,10 @@ fn Media(m: Rc<Match>) -> Element {
                 span { class: "small", "{status}" }
                 if !m.photos.is_empty() { span { class: "badge on", "📷 {m.photos.len()} ảnh" } }
             }
-            if is_owner && !m.has_video() && m.result.is_some() {
+            if crate::WEB && is_owner && !m.has_video() {
+                p { class: "muted small", "Bản web chưa thêm và phân tích video được. Hãy quay bằng app Camera và giữ video trong Ảnh." }
+            }
+            if !crate::WEB && is_owner && !m.has_video() && m.result.is_some() {
                 p { class: "muted small", "Quay bằng máy khác có camera tốt hơn? Chép video vào máy này rồi thêm vào trận." }
                 label { class: "btn file-btn", "➕ Thêm video trận đấu"
                     input { r#type: "file", accept: VIDEO_ACCEPT, onchange: move |e| {

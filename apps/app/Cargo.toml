@@ -11,6 +11,7 @@ path = "src/main.rs"
 default = ["desktop"]
 desktop = ["dioxus/desktop"]
 mobile = ["dioxus/mobile"]
+web = ["dioxus/web"]
 
 [dependencies]
 badminton-core = { path = "../../crates/core" }
@@ -22,7 +23,6 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 dioxus = { version = "0.7" }
-tokio = { version = "1", features = ["time", "rt"] }
 base64 = "0.22"
 blake3 = "1.8"
 dirs = "6"
@@ -30,3 +30,18 @@ dirs = "6"
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 ndk-context = "0.1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Document", "HtmlElement", "Node", "console"] }
+web-time = "1"
+gloo-timers = { version = "0.3", features = ["futures"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rxing = { version = "0.9", default-features = false, features = ["encoding_rs", "decoders", "qrcode"] }
+# rxing gọi Utc::now(): không có wasmbind thì app sập trong trình duyệt.
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["time", "rt"] }

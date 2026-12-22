@@ -1,6 +1,6 @@
 //! Tài khoản, bạn bè, tạo trận, xếp hạng, hồ sơ — LOCAL_FIRST mục 10.
 
-use crate::{Screen, backend, ctx, fmt, net};
+use crate::{Screen, WEB, backend, ctx, fmt, net, ui_connect};
 use badminton_core::event::{Body, Mode, new_match_id};
 use badminton_core::identity::{AccountId, display_name};
 use badminton_core::state::FriendStatus;
@@ -41,6 +41,7 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
         div { class: "content",
             h1 { "🏸 Badminton AI" }
             p { class: "muted", "Ghi trận, leo hạng ELO cùng bạn bè. Không cần server: dữ liệu nằm trên máy bạn và tự đồng bộ khi gặp bạn bè cùng WiFi." }
+            ui_connect::InstallHint {}
             div { class: "seg",
                 button { class: if !restore() && !login() { "on" } else { "" }, onclick: move |_| { restore.set(false); login.set(false) }, "Tạo mới" }
                 button { class: if login() { "on" } else { "" }, onclick: move |_| { restore.set(false); login.set(true) }, "Đăng nhập" }
@@ -104,17 +105,16 @@ pub fn Friends() -> Element {
     let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
     let incoming = st.incoming_requests(&me);
     let friends = st.friends_of(&me);
-    let (port, nearby, err) = {
+    let (nearby, err) = {
         let s = net::shared();
         let mut seen = std::collections::BTreeMap::new();
         for p in s.peers.values() {
-            if p.last_seen.elapsed().as_secs() < 15 && p.account != me.to_hex() {
+            if p.last_seen.elapsed().as_secs() < net::ALIVE_S && p.account != me.to_hex() {
                 seen.insert(p.account.clone(), p.name.clone());
             }
         }
-        (s.port, seen.into_iter().collect::<Vec<_>>(), s.error.clone())
+        (seen.into_iter().collect::<Vec<_>>(), s.error.clone())
     };
-    let mut manual = use_signal(String::new);
     rsx! {
         h1 { "Bạn bè" }
         div { class: "card",
@@ -122,7 +122,7 @@ pub fn Friends() -> Element {
                 span { class: "avatar", "{st.avatar(&me)}" }
                 div {
                     b { "{st.display(&me)}" }
-                    div { class: "muted small", "Đây là tên của bạn. Người khác thấy bạn trong mục “Quanh đây” khi cùng WiFi." }
+                    div { class: "muted small", if WEB { "Đây là tên của bạn." } else { "Đây là tên của bạn. Người khác thấy bạn trong mục “Quanh đây” khi cùng WiFi." } }
                 }
             }
         }
@@ -139,11 +139,12 @@ pub fn Friends() -> Element {
                 }
             }
         }
-        h2 { "📡 Người chơi quanh đây (cùng WiFi)" }
+        if WEB { ui_connect::Connect {} }
+        h2 { if WEB { "🔗 Đang kết nối" } else { "📡 Người chơi quanh đây (cùng WiFi)" } }
         div { class: "card list",
             if let Some(e) = err { p { class: "small", style: "color:var(--bad)", "{e}" } }
             if nearby.is_empty() {
-                p { class: "muted small", "Chưa thấy ai. Hai máy cần mở app và cùng một mạng WiFi. Lần đầu điện thoại có thể hỏi quyền “Mạng cục bộ” — hãy cho phép." }
+                p { class: "muted small", if WEB { "Chưa nối với ai. Bấm “Kết nối” bên trên để đồng bộ với máy của bạn bè." } else { "Chưa thấy ai. Hai máy cần mở app và cùng một mạng WiFi. Lần đầu điện thoại có thể hỏi quyền “Mạng cục bộ” — hãy cho phép." } }
             }
             for (acc_hex, name) in nearby {
                 {
@@ -184,19 +185,7 @@ pub fn Friends() -> Element {
                 }
             }
         }
-        details { class: "card",
-            summary { class: "muted small", "Không thấy nhau? Kết nối bằng địa chỉ IP" }
-            p { class: "small muted", "Máy này đang nghe ở cổng {port}. Trên máy kia nhập IP:cổng của máy này (xem IP trong cài đặt WiFi)." }
-            div { class: "row",
-                input { value: "{manual}", placeholder: "192.168.1.10:51234", oninput: move |e| manual.set(e.value()) }
-                button { onclick: move |_| {
-                    match manual().trim().parse() {
-                        Ok(a) => { net::add_manual(a); c.say("Đang kết nối…") }
-                        Err(_) => c.say("Địa chỉ phải có dạng IP:cổng"),
-                    }
-                }, "Kết nối" }
-            }
-        }
+        if !WEB { ui_connect::Connect {} }
     }
 }
 
@@ -339,7 +328,7 @@ pub fn Profile() -> Element {
     let rules = rating::Ruleset::v1();
     let (port, log, peers) = {
         let s = net::shared();
-        (s.port, s.log.iter().take(8).cloned().collect::<Vec<_>>(), s.peers.values().filter(|p| p.last_seen.elapsed().as_secs() < 15).count())
+        (s.port, s.log.iter().take(8).cloned().collect::<Vec<_>>(), s.peers.values().filter(|p| p.last_seen.elapsed().as_secs() < net::ALIVE_S).count())
     };
     let devices: Vec<(String, bool)> = st
         .accounts
@@ -389,13 +378,13 @@ pub fn Profile() -> Element {
             for (d, revoked) in devices {
                 div { class: "item", key: "{d}", span { class: "grow", "{d}" } if revoked { span { class: "pill bad", "đã thu hồi" } } }
             }
-            p { class: "muted small", "Dùng cùng tài khoản trên máy khác (ví dụ laptop làm trạm phân tích): chọn “Khôi phục” và nhập 12 từ." }
+            p { class: "muted small", "Dùng cùng tài khoản trên máy khác (ví dụ laptop làm trạm phân tích): chọn “Khôi phục” và nhập 12 từ (hoặc “Đăng nhập” nếu là tài khoản nhóm)." }
         }
         h2 { "Đồng bộ" }
         div { class: "card small",
-            p { "Đang mở cổng {port} · thấy {peers} máy quanh đây" }
+            p { if WEB { "Đang nối với {peers} máy" } else { "Đang mở cổng {port} · thấy {peers} máy quanh đây" } }
             for (i, l) in log.into_iter().enumerate() { div { key: "{i}", class: "muted", "{l}" } }
-            button { onclick: move |_| { net::kick(); c.say("Đang đồng bộ…") }, "🔄 Đồng bộ ngay" }
+            if !WEB { button { onclick: move |_| { net::kick(); c.say("Đang đồng bộ…") }, "🔄 Đồng bộ ngay" } }
         }
         h2 { "Bảo mật" }
         div { class: "card",

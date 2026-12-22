@@ -16,3 +16,10 @@ hex = "0.4"
 argon2 = "0.5"
 chacha20poly1305 = "0.10"
 data-encoding = "2.11"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+# Bật nguồn số ngẫu nhiên của trình duyệt cho mọi phiên bản getrandom trong cây phụ thuộc.
+getrandom = { version = "0.4", features = ["wasm_js"] }
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }

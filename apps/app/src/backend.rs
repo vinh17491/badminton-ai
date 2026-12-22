@@ -18,6 +18,10 @@ static ACTIVITY: Mutex<Option<Controller>> = Mutex::new(None);
 pub static CHANGED: AtomicU64 = AtomicU64::new(0);
 
 pub fn data_dir() -> PathBuf {
+    // Trình duyệt không có thư mục; `temp_dir()` ở đó còn làm app sập.
+    if crate::WEB {
+        return PathBuf::from("trong trình duyệt (IndexedDB)");
+    }
     if let Ok(d) = std::env::var("BADMINTON_DATA") {
         return PathBuf::from(d);
     }
@@ -35,6 +39,15 @@ pub fn data_dir() -> PathBuf {
     dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("badminton-ai")
 }
 
+#[cfg(target_arch = "wasm32")]
+pub async fn init_web() -> Result<()> {
+    let s = Store::open_web().await?;
+    *IDENT.lock().unwrap() = s.identity()?;
+    let _ = STORE.set(Mutex::new(s));
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn init() -> Result<()> {
     if STORE.get().is_some() {
         return Ok(());
@@ -66,7 +79,7 @@ pub fn bump() {
 }
 
 pub fn create_account(phrase: Option<&str>, name: &str, avatar: &str) -> Result<Identity> {
-    let label = if cfg!(any(target_os = "android", target_os = "ios")) { "Điện thoại" } else { "Máy tính" };
+    let label = if crate::WEB { "Trình duyệt" } else if cfg!(any(target_os = "android", target_os = "ios")) { "Điện thoại" } else { "Máy tính" };
     let id = store().create_identity(phrase, name, avatar, label)?;
     *IDENT.lock().unwrap() = Some(id.clone());
     bump();

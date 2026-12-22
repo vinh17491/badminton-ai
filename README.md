@@ -10,6 +10,7 @@ Bản build tự động mới nhất: **[Releases → latest-build](../../relea
 
 | Máy | File | Cài |
 |---|---|---|
+| **iPhone, Android (không cần cài)** | **[Bản web](https://vinh17491.github.io/badminton-ai/)** | Mở link bằng Safari/Chrome → Thêm vào màn hình chính. Xem [hướng dẫn](docs/Cài%20trên%20iPhone.md). |
 | Android | `BadmintonAI.apk` | Mở file trên điện thoại → cho phép cài từ nguồn này. Bản mới cần gỡ bản cũ trước (khôi phục tài khoản bằng 12 từ). |
 | iPhone | `BadmintonAI-unsigned.ipa` | Xem [docs/Cài trên iPhone.md](docs/Cài%20trên%20iPhone.md) (Sideloadly + Apple ID miễn phí, ký lại mỗi 7 ngày). |
 | Windows | `BadmintonAI-windows.zip` | Giải nén, chạy `download_models.ps1` một lần, mở `badminton-app.exe`. Phân tích video cần ffmpeg. |
@@ -29,6 +30,7 @@ Bản build tự động mới nhất: **[Releases → latest-build](../../relea
 | `crates/store` | SQLite + ảnh trên máy |
 | `crates/sync` | Tìm máy cùng WiFi + đồng bộ mã hoá (Noise) |
 | `apps/app` | App Dioxus (Windows / Android / iOS) |
+| `web/` | Trang chứa bản web + `build.sh` (→ `target/site`) |
 | `apps/cli` | Lệnh `badminton`: `calibrate` (cửa sổ bấm 4 góc sân), `analyze`, `suggest`, `frame` |
 | `models/` | Model ONNX (không commit) |
 | `research/` | 3 repo tham khảo đã clone nông — xem `research/SOURCES.md` |

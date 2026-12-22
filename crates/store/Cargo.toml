@@ -7,6 +7,13 @@ version.workspace = true
 badminton-core = { path = "../core" }
 serde_json.workspace = true
 anyhow.workspace = true
-rusqlite = { version = "0.44", features = ["bundled"] }
 blake3 = "1.8"
 hex = "0.4"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"

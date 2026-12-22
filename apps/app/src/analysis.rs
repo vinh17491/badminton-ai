@@ -41,7 +41,7 @@ pub struct Suggestion {
 }
 
 pub fn supported() -> bool {
-    cfg!(not(any(target_os = "android", target_os = "ios"))) && cli_path().is_some()
+    cfg!(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))) && cli_path().is_some()
 }
 
 /// Tìm `badminton(.exe)` cạnh app, hoặc trong target/release khi chạy từ mã nguồn.

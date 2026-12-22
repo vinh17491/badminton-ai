@@ -10,6 +10,8 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 snow = "0.10"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 socket2 = "0.6"
 
 [dev-dependencies]

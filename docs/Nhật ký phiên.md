@@ -9,6 +9,18 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-22 — Phiên 5 (bản web cho điện thoại)
+**Đã làm**
+- D19: bản web chạy trên iPhone/Android không cần cài, tự đăng lên GitHub Pages qua CI. Tách `store` và `sync` thành phần chung + native/web. Ghép đôi bằng QR, đồng bộ WebRTC.
+- Lỗi gặp khi chạy thử và đã sửa: ghi từng mục riêng nên tắt nhanh là mất dữ liệu (gộp một giao dịch); thư viện quét QR đầu tiên trượt khi mã nghiêng (đổi rqrr → rxing); app sập khi quét QR và khi mở tab Tôi (gọi đồng hồ/thư mục mà trình duyệt không có).
+
+**Test:** 58 pass (thêm test phiên giữ mở hai chiều). Chạy thật trong trình duyệt với hai kho dữ liệu riêng: đăng nhập (sai/đúng mật khẩu), tạo trận → tham gia → bấm điểm 21-5 21-0 → hai bên xác nhận → 1220/1180, quét QR nghiêng 7–23° (camera giả), mở khi mất mạng, nhấn giữ chọn cảm xúc.
+
+**Chưa kiểm chứng**
+- iPhone/Android thật: camera, nối WiFi giữa hai máy, giữ dữ liệu lâu ngày.
+
+---
+
 ## 2026-12-22 — Phiên 4 (nhóm tài khoản tạo sẵn)
 **Đã làm**
 - Quyết định D18: đăng nhập tên + mật khẩu cho nhóm tạo sẵn (`core::group`, tab "Đăng nhập", huy hiệu Admin). 7 tài khoản, 1 admin, tất cả là bạn của nhau.

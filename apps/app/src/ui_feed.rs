@@ -19,7 +19,7 @@ pub fn Feed() -> Element {
     rsx! {
         div { class: "row spread",
             h1 { "Bảng tin" }
-            button { class: "ghost small", onclick: move |_| { crate::net::kick(); c.say("Đang tìm bạn bè trong WiFi để đồng bộ…") }, "🔄 Đồng bộ" }
+            button { class: "ghost small", onclick: move |_| { if crate::WEB { return c.go(crate::Screen::Friends); } crate::net::kick(); c.say("Đang tìm bạn bè trong WiFi để đồng bộ…") }, if crate::WEB { "🔗 Kết nối" } else { "🔄 Đồng bộ" } }
         }
         for mid in invites {
             InviteCard { key: "inv{mid}", mid: mid.clone() }
@@ -153,7 +153,7 @@ pub fn ReactionBar(mid: String) -> Element {
                     press.set(id);
                     long_fired.set(false);
                     spawn(async move {
-                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        crate::sleep(Duration::from_millis(500)).await;
                         if press() == id {
                             long_fired.set(true);
                             picker.set(true);

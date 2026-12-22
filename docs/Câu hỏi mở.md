@@ -16,6 +16,7 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] Công cụ `calibrate`: thao tác chuột/phím thật có mượt không.
 - [ ] Hạn mức build macOS miễn phí của GitHub Actions hiện tại (repo công khai: được cho là không giới hạn phút).
 
+- [ ] **Bản web trên iPhone thật:** thêm vào MH chính, camera quét QR, hai máy nối được qua WiFi (một số router chặn máy nói chuyện với nhau), dữ liệu còn nguyên sau nhiều ngày.
 - [x] APK/IPA mở được trên máy ảo (CI). - [ ] Trên điện thoại thật; WebView có mở camera/chọn video qua `<input type=file capture>` không.
 - [ ] Android: multicast lock đã thêm — kiểm chứng hai điện thoại Android tự thấy nhau.
 - [ ] Phân tích video dài (cả trận 40 phút ≈ 40+ phút GPU, CPU lâu hơn nhiều) — cần cho chọn đoạn hoặc chạy tiếp sau khi tắt.
