@@ -9,6 +9,18 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-23 — Phiên 6 (giao diện kiểu game)
+**Đã làm**
+- D20: làm lại toàn bộ giao diện. Thêm trang hồ sơ bạn bè, tỉ lệ thắng, chuỗi trận, 8 huy chương, biểu đồ ELO, diễn biến trận theo từng pha, cơ hội thắng theo ELO, sơ đồ ô giao cầu, báo điểm quyết định.
+- Khi trọng tài bấm điểm, bảng điểm nằm trên cùng. Nút huỷ kết bạn chuyển vào hồ sơ bạn bè và hỏi lại trước khi huỷ.
+
+**Test:** 58 pass. Chạy thật bằng Edge với kho dữ liệu riêng: 12 trận đơn xếp hạng qua hai máy (lên hạng Bạc sau 10 trận), **trận đôi 4 máy lần đầu chạy trọn** (+20/+20/−20/−20), không lỗi console, không tràn ngang ở 320, 360 và 390 px.
+
+**Chưa kiểm chứng**
+- Điện thoại thật; màn quay video và chọn ảnh sau phân tích (chỉ đổi màu, chưa chạy lại).
+
+---
+
 ## 2026-12-22 — Phiên 5 (bản web cho điện thoại)
 **Đã làm**
 - D19: bản web chạy trên iPhone/Android không cần cài, tự đăng lên GitHub Pages qua CI. Tách `store` và `sync` thành phần chung + native/web. Ghép đôi bằng QR, đồng bộ WebRTC.

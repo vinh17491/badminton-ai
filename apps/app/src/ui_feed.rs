@@ -1,9 +1,9 @@
 //! Bảng tin trận đấu (kiểu mạng xã hội) — LOCAL_FIRST mục 6.
 
-use crate::{Screen, backend, ctx, fmt};
+use crate::game::{self, Ic, PlayerHero, Who};
+use crate::{Screen, backend, ctx, fmt, net};
 use badminton_core::Body;
-use badminton_core::event::Mode;
-use badminton_core::state::Match;
+use badminton_core::state::{Match, Phase};
 use dioxus::prelude::*;
 use std::time::Duration;
 
@@ -13,25 +13,66 @@ pub const REACTIONS: [&str; 6] = ["👍", "❤️", "🔥", "👏", "😮", "�
 pub fn Feed() -> Element {
     let c = ctx();
     let st = (c.st)();
+    let _ = (c.tick)();
     let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
     let invites: Vec<String> = st.pending_invites(&me).iter().map(|m| m.id.clone()).collect();
-    let feed: Vec<String> = st.feed(&me).iter().map(|m| m.id.clone()).collect();
+    // Trận của mình còn dang dở lên trước, để bấm vào làm tiếp.
+    let mine_open = |m: &Match| {
+        (m.owner == me || m.players().contains(&me)) && !matches!(m.phase, Phase::Settled | Phase::Confirmed | Phase::Cancelled)
+    };
+    let feed = st.feed(&me);
+    let open: Vec<String> = feed.iter().filter(|m| mine_open(m) && !invites.contains(&m.id)).map(|m| m.id.clone()).collect();
+    let rest: Vec<String> = feed.iter().filter(|m| !mine_open(m)).map(|m| m.id.clone()).collect();
+    let peers = net::shared().peers.values().filter(|p| p.last_seen.elapsed().as_secs() < net::ALIVE_S && p.account != me.to_hex()).count();
     rsx! {
-        div { class: "row spread",
-            h1 { "Bảng tin" }
-            button { class: "ghost small", onclick: move |_| { if crate::WEB { return c.go(crate::Screen::Friends); } crate::net::kick(); c.say("Đang tìm bạn bè trong WiFi để đồng bộ…") }, if crate::WEB { "🔗 Kết nối" } else { "🔄 Đồng bộ" } }
+        div { class: "topbar",
+            div { class: "brand", "Badminton" b { "AI" } }
+            button { class: "ghost small sync", onclick: move |_| { if crate::WEB { return c.go(Screen::Friends); } net::kick(); c.say("Đang tìm bạn bè trong WiFi để đồng bộ…") },
+                i { class: if peers > 0 { "led on" } else { "led" } }
+                if peers > 0 { "Đang nối {peers} máy" } else if crate::WEB { "Kết nối" } else { "Đồng bộ" }
+            }
         }
+        PlayerHero { p: me }
+        button { class: "primary cta", onclick: move |_| c.go(Screen::NewMatch), Ic { n: "play" } "Vào trận" }
         for mid in invites {
             InviteCard { key: "inv{mid}", mid: mid.clone() }
         }
-        if feed.is_empty() {
-            div { class: "card",
-                p { "Chưa có trận nào." }
-                p { class: "muted small", "Kết bạn với người chơi ở tab Bạn bè (cùng WiFi), rồi bấm ➕ Tạo trận. Trận của bạn và của bạn bè sẽ hiện ở đây." }
+        if !open.is_empty() {
+            h2 { "Đang diễn ra" }
+            for mid in open { OpenRow { key: "open{mid}", mid: mid.clone() } }
+        }
+        h2 { "Lịch sử đấu" }
+        if rest.is_empty() {
+            div { class: "card empty",
+                Ic { n: "play" }
+                b { "Chưa có trận nào kết thúc" }
+                p { class: "muted small", "Kết bạn ở tab Bạn bè rồi bấm Vào trận. Trận của bạn và của bạn bè sẽ hiện ở đây." }
             }
         }
-        for mid in feed {
+        for mid in rest {
             MatchCard { key: "{mid}", mid: mid.clone() }
+        }
+    }
+}
+
+#[component]
+fn OpenRow(mid: String) -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let Some(m) = st.matches.get(&mid) else { return rsx! {} };
+    let (label, cls) = fmt::phase(m);
+    let who = match &m.teams {
+        Some(t) => format!("{} vs {}", fmt::names(&st, &t.a), fmt::names(&st, &t.b)),
+        None => fmt::names(&st, &m.players()),
+    };
+    rsx! {
+        button { class: "openrow {cls}", onclick: move |_| c.go(Screen::Match(mid.clone())),
+            span { class: "grow",
+                span { class: "phase", "{label}" }
+                span { class: "nm", "{who}" }
+                span { class: "muted small", "{fmt::kind(m.kind)} · {ranked(m)}" }
+            }
+            Ic { n: "next" }
         }
     }
 }
@@ -41,18 +82,21 @@ fn InviteCard(mid: String) -> Element {
     let c = ctx();
     let st = (c.st)();
     let Some(m) = st.matches.get(&mid) else { return rsx! {} };
-    let owner = st.display(&m.owner);
+    let owner = st.name(&m.owner);
     let (a, d) = (mid.clone(), mid.clone());
     rsx! {
-        div { class: "card", style: "border-color: var(--warn)",
-            div { class: "row spread",
-                b { "📨 Lời mời vào trận" }
-                span { class: "pill warn", "{fmt::kind(m.kind)} · {ranked(m)}" }
-            }
-            p { class: "small", "{owner} mời bạn tham gia." }
+        div { class: "invite",
             div { class: "row",
-                button { class: "primary grow", onclick: move |_| { if c.act(Body::InviteAccepted { match_id: a.clone() }) { c.say("Đã tham gia trận") } }, "Tham gia" }
-                button { class: "grow", onclick: move |_| { c.act(Body::InviteDeclined { match_id: d.clone() }); }, "Từ chối" }
+                Who { p: m.owner, size: 56, frame: "gold" }
+                div { class: "grow",
+                    div { class: "invite-t", "Đã tìm thấy trận" }
+                    div { "{owner} mời bạn đánh " b { "{fmt::kind(m.kind).to_lowercase()}" } }
+                    div { class: "muted small", "{ranked(m)}" }
+                }
+            }
+            div { class: "row",
+                button { class: "primary grow", onclick: move |_| { if c.act(Body::InviteAccepted { match_id: a.clone() }) { c.say("Đã vào phòng"); c.go(Screen::Match(a.clone())) } }, "Chấp nhận" }
+                button { onclick: move |_| { c.act(Body::InviteDeclined { match_id: d.clone() }); }, "Từ chối" }
             }
         }
     }
@@ -70,52 +114,63 @@ pub fn MatchCard(mid: String) -> Element {
     let me = backend::identity().map(|i| i.account());
     let (label, cls) = fmt::phase(m);
     let (ta, tb) = match &m.teams {
-        Some(t) => (fmt::names(&st, &t.a), fmt::names(&st, &t.b)),
-        None => (st.name(&m.owner), m.invited.iter().map(|p| st.name(p)).collect::<Vec<_>>().join(", ")),
+        Some(t) => (t.a.clone(), t.b.clone()),
+        None => (m.players().into_iter().take(1).collect(), m.players().into_iter().skip(1).collect()),
     };
+    let mine = me.and_then(|me| game::won(m, &me));
     let winner = m.result.as_ref().map(|r| r.winner);
-    let score = fmt::score(m);
-    let mode = match m.mode {
-        Mode::AutoRecord => "🎥 Quay",
-        Mode::Referee => "🧑‍⚖️ Tự bấm điểm",
-    };
-    let video_badge = if m.has_video() { "🎥 Có video" } else { "🎥 Chưa có video" };
-    let analysis_badge = if m.analyzed() { "🧠 Đã phân tích" } else { "🧠 Chưa phân tích" };
+    let games = m.result.as_ref().map(|r| r.games.clone()).unwrap_or_default();
+    let sets = (games.iter().filter(|(a, b)| a > b).count(), games.iter().filter(|(a, b)| b > a).count());
     let photos = m.photos.len();
     let cover = m.photos.first().map(|p| p.hash.clone());
     let my_elo = me.and_then(|me| m.elo.get(&me)).map(|l| l.delta);
     let open = mid.clone();
     let when = fmt::ago(m.created_ms);
+    let edge = match mine {
+        Some(true) => "win",
+        Some(false) => "loss",
+        None => "",
+    };
+    let side = |ids: Vec<badminton_core::AccountId>, won: bool, right: bool| {
+        rsx! {
+            div { class: if right { "side right" } else { "side" }, class: if won { "won" },
+                div { class: "stack", for p in ids.iter() { Who { key: "{p}", p: *p, size: 40, frame: if right { "b" } else { "a" } } } }
+                div { class: "nm", "{fmt::names(&st, &ids)}" }
+            }
+        }
+    };
     rsx! {
-        div { class: "card",
+        article { class: "match {edge}",
             div { class: "click", onclick: move |_| c.go(Screen::Match(open.clone())),
                 div { class: "row spread",
-                    div { class: "row",
-                        span { class: "avatar", "{st.avatar(&m.owner)}" }
-                        div {
-                            div { b { "{st.name(&m.owner)}" } }
-                            div { class: "muted small", "{when} · {fmt::kind(m.kind)} · {ranked(m)} · {mode}" }
+                    div {
+                        match mine {
+                            Some(true) => rsx! { span { class: "verdict", "Thắng" } },
+                            Some(false) => rsx! { span { class: "verdict", "Bại" } },
+                            None => rsx! { span { class: "pill {cls}", "{label}" } },
+                        }
+                        if let Some(d) = my_elo {
+                            span { class: if d >= 0 { "elo-up" } else { "elo-down" }, if d >= 0 { "+{d} ELO" } else { "−{-d} ELO" } }
                         }
                     }
-                    span { class: "pill {cls}", "{label}" }
+                    span { class: "muted small", "{fmt::kind(m.kind)} · {ranked(m)} · {when}" }
                 }
                 div { class: "vs",
-                    div { class: if winner == Some(scoring::Team::A) { "side win" } else { "side" }, "{ta}" }
-                    div { class: "mid", "vs" }
-                    div { class: if winner == Some(scoring::Team::B) { "side win right" } else { "side right" }, "{tb}" }
-                }
-                if !score.is_empty() { div { class: "score", "{score}" } }
-                if let Some(d) = my_elo {
-                    div { class: "small", style: "text-align:center",
-                        "ELO của bạn: "
-                        span { class: if d >= 0 { "elo-up" } else { "elo-down" }, if d >= 0 { "+{d}" } else { "{d}" } }
+                    {side(ta, winner == Some(scoring::Team::A), false)}
+                    div { class: "mid",
+                        if games.is_empty() { span { class: "vsword", "VS" } }
+                        else {
+                            div { class: "sets", "{sets.0}" i { ":" } "{sets.1}" }
+                            div { class: "games", for (i, (a, b)) in games.iter().enumerate() { span { key: "{i}", "{a}-{b}" } } }
+                        }
                     }
+                    {side(tb, winner == Some(scoring::Team::B), true)}
                 }
                 if let Some(h) = cover { Photo { hash: h, class: "cover" } }
                 div { class: "badges",
-                    span { class: if m.has_video() { "badge on" } else { "badge" }, "{video_badge}" }
-                    span { class: if m.analyzed() { "badge on" } else { "badge" }, "{analysis_badge}" }
-                    span { class: if photos > 0 { "badge on" } else { "badge" }, "📷 {photos} ảnh" }
+                    span { class: if m.has_video() { "badge on" } else { "badge" }, Ic { n: "camera" } if m.has_video() { "Có video" } else { "Chưa có video" } }
+                    span { class: if m.analyzed() { "badge on" } else { "badge" }, Ic { n: "scan" } if m.analyzed() { "Đã phân tích" } else { "Chưa phân tích" } }
+                    if photos > 0 { span { class: "badge on", Ic { n: "photo" } "{photos} ảnh" } }
                 }
             }
             ReactionBar { mid: mid.clone() }
@@ -125,7 +180,7 @@ pub fn MatchCard(mid: String) -> Element {
 
 /// Hàng nút dưới mỗi trận: Cảm xúc (bấm = 👍, nhấn giữ 0.5 giây = chọn cảm xúc), Bình luận, Xem.
 #[component]
-pub fn ReactionBar(mid: String) -> Element {
+pub fn ReactionBar(mid: String, #[props(default = true)] detail: bool) -> Element {
     let c = ctx();
     let st = (c.st)();
     let Some(m) = st.matches.get(&mid) else { return rsx! {} };
@@ -170,12 +225,12 @@ pub fn ReactionBar(mid: String) -> Element {
                 },
                 onpointerleave: move |_| press.set(press() + 1),
                 oncontextmenu: move |e| e.prevent_default(),
-                if total == 0 { "👍 Thích" }
+                if total == 0 { Ic { n: "fire" } "Cảm xúc" }
                 else if let Some(e) = &mine { "{e} {total}" }
                 else { "{summary} {total}" }
             }
-            button { onclick: move |_| c.go(Screen::Match(m2.clone())), "💬 {comments}" }
-            button { onclick: move |_| c.go(Screen::Match(m3.clone())), "➡️ Xem" }
+            button { onclick: move |_| c.go(Screen::Match(m2.clone())), Ic { n: "chat" } "{comments}" }
+            if detail { button { onclick: move |_| c.go(Screen::Match(m3.clone())), "Chi tiết" Ic { n: "next" } } }
         }
         if picker() {
             div { class: "picker",
@@ -210,6 +265,6 @@ pub fn Photo(hash: String, class: String) -> Element {
     });
     match data() {
         Some(src) => rsx! { img { class: "{class}", style: "width:100%;border-radius:10px;margin-top:8px", src: "{src}" } },
-        None => rsx! { div { class: "badge", "📷 Ảnh chưa tải về (đồng bộ khi gặp chủ trận)" } },
+        None => rsx! { div { class: "badge", "Ảnh chưa tải về (đồng bộ khi gặp chủ trận)" } },
     }
 }

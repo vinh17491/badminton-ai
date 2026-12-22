@@ -15,7 +15,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định `Tên#
 |---|---|---|
 | [[Quy tắc làm việc]] | Những điều **không được làm khác đi** + quy trình cập nhật vault | Luật |
 | [[LOCAL_FIRST]] | Thiết kế sản phẩm chi tiết (đồng bộ, tài khoản, ELO, trận, ảnh, bảng tin) | **Nguồn chuẩn duy nhất về thiết kế** |
-| [[PLAN]] | Quyết định D1–D19, lộ trình, trạng thái code | Nguồn chuẩn về quyết định và tiến độ |
+| [[PLAN]] | Quyết định D1–D20, lộ trình, trạng thái code | Nguồn chuẩn về quyết định và tiến độ |
 | [[Kiến trúc code]] | Các crate, lệnh CLI, model, chạy và test thế nào | Bản đồ code |
 | [[Nhật ký phiên]] | Mỗi phiên làm việc đã làm gì, theo ngày | Lịch sử |
 | [[Câu hỏi mở]] | Điều chưa chốt, rủi ro cần kiểm chứng | Việc treo |
@@ -25,4 +25,5 @@ App cầu lông kiểu game, **không server**: tài khoản cố định `Tên#
 - **Đã xong (2026-12-22):** app Dioxus đầy đủ luồng chính (tài khoản 12 từ, bạn bè qua WiFi, phòng chờ, bấm điểm BWF, xác nhận/tranh chấp, ELO số nguyên, bảng tin + cảm xúc + bình luận, xếp hạng, video, phân tích, chọn ảnh, xoá video). Kiểm thử toàn bộ (phiên 3): sửa 9 lỗi; khôi phục 12 từ, trạm phân tích, chọn ảnh, xoá video chạy thật; app mở được trên máy ảo Android + iPhone Simulator. 58 test pass. Có nhóm tài khoản tạo sẵn, đăng nhập bằng tên + mật khẩu (phiên 4).
 - **Repo:** https://github.com/vinh17491/badminton-ai (công khai). CI build APK Android, IPA iOS chưa ký, zip Windows → Release `latest-build`.
 - **Bản web cho điện thoại (phiên 5):** https://vinh17491.github.io/badminton-ai/ — không cần cài, không cần laptop. Xem [[Cài trên iPhone]].
+- **Giao diện kiểu game (phiên 6, D20):** sảnh, màn đối đầu, bảng điểm lớn, bục xếp hạng, huy chương, biểu đồ ELO và diễn biến trận.
 - **Bước tiếp theo:** thử bản web trên iPhone thật (quét QR, nối hai máy); nối bản web với laptop để phân tích video; quay video iPhone thật để đo độ chính xác; Bonjour cho iOS; model nhẹ chạy trên điện thoại (F).

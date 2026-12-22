@@ -1,13 +1,12 @@
 //! Tài khoản, bạn bè, tạo trận, xếp hạng, hồ sơ — LOCAL_FIRST mục 10.
 
+use crate::game::{self, AVATARS, CourtArt, EloChart, Emblem, Ic, PlayerHero, PlayerRow, TierBadge, Who};
 use crate::{Screen, WEB, backend, ctx, fmt, net, ui_connect};
 use badminton_core::event::{Body, Mode, new_match_id};
 use badminton_core::identity::{AccountId, display_name};
 use badminton_core::state::FriendStatus;
 use dioxus::prelude::*;
 use scoring::{Format, Kind};
-
-const AVATARS: [&str; 12] = ["🏸", "🦅", "🐯", "🦊", "🐼", "🐉", "⚡", "🔥", "🌊", "🍀", "⭐", "🎯"];
 
 #[component]
 pub fn Onboarding(done: Signal<bool>) -> Element {
@@ -24,7 +23,7 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
         let words: Vec<String> = p.split_whitespace().map(String::from).collect();
         return rsx! {
             div { class: "content",
-                h1 { "🔐 Mã khôi phục" }
+                h1 { "Mã khôi phục" }
                 p { "Đây là 12 từ khôi phục tài khoản. " b { "Hãy chép ra giấy và cất kỹ." } }
                 p { class: "muted small", "Mất điện thoại thì nhập 12 từ này trên máy mới để lấy lại tài khoản, ELO và lịch sử đấu (đồng bộ lại từ bạn bè). Ai có 12 từ này cũng chiếm được tài khoản — đừng gửi cho ai." }
                 div { class: "phrase",
@@ -39,8 +38,13 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
 
     rsx! {
         div { class: "content",
-            h1 { "🏸 Badminton AI" }
-            p { class: "muted", "Ghi trận, leo hạng ELO cùng bạn bè. Không cần server: dữ liệu nằm trên máy bạn và tự đồng bộ khi gặp bạn bè cùng WiFi." }
+            section { class: "splash",
+                CourtArt {}
+                Emblem { e: "🏸", size: 92, frame: "gold" }
+                h1 { "Badminton " b { "AI" } }
+                p { "Lập kèo. Bấm điểm. Leo hạng." }
+            }
+            p { class: "muted small", "Ghi trận, leo hạng ELO cùng bạn bè. Không cần server: dữ liệu nằm trên máy bạn và tự đồng bộ khi gặp bạn bè cùng WiFi." }
             ui_connect::InstallHint {}
             div { class: "seg",
                 button { class: if !restore() && !login() { "on" } else { "" }, onclick: move |_| { restore.set(false); login.set(false) }, "Tạo mới" }
@@ -62,9 +66,9 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
                 label { "Tên hiển thị" }
                 input { value: "{name}", placeholder: "Ví dụ: Minh", maxlength: "24", oninput: move |e| name.set(e.value()) }
                 label { "Ảnh đại diện" }
-                div { class: "emoji-row",
+                div { class: "avatars",
                     for a in AVATARS {
-                        button { key: "{a}", class: if avatar() == a { "on" } else { "" }, onclick: move |_| avatar.set(a.to_string()), "{a}" }
+                        button { key: "{a}", class: if avatar() == a { "on" } else { "" }, "aria-label": "{a}", onclick: move |_| avatar.set(a.to_string()), Emblem { e: a, size: 46 } }
                     }
                 }
                 p { class: "muted small", "Tên của bạn sẽ có dạng Tên#TAG (TAG sinh tự động), nên trùng tên với người khác cũng không sao. ID tài khoản không bao giờ đổi." }
@@ -115,36 +119,30 @@ pub fn Friends() -> Element {
         }
         (seen.into_iter().collect::<Vec<_>>(), s.error.clone())
     };
+    let online: Vec<String> = nearby.iter().map(|x| x.0.clone()).collect();
+    let rules = rating::Ruleset::v1();
     rsx! {
         h1 { "Bạn bè" }
-        div { class: "card",
-            div { class: "row",
-                span { class: "avatar", "{st.avatar(&me)}" }
-                div {
-                    b { "{st.display(&me)}" }
-                    div { class: "muted small", if WEB { "Đây là tên của bạn." } else { "Đây là tên của bạn. Người khác thấy bạn trong mục “Quanh đây” khi cùng WiFi." } }
-                }
-            }
-        }
+        p { class: "muted small", "Tên của bạn: " b { "{st.display(&me)}" } }
         if !incoming.is_empty() {
             h2 { "Lời mời kết bạn" }
             div { class: "card list",
                 for p in incoming {
                     div { class: "item", key: "{p}",
-                        span { class: "avatar", "{st.avatar(&p)}" }
-                        b { class: "grow", "{st.display(&p)}" }
+                        Who { p, size: 42 }
+                        b { class: "grow nm", "{st.display(&p)}" }
                         button { class: "primary", onclick: move |_| { if c.act(Body::FriendAccepted { from: p }) { c.say("Đã thành bạn bè") } }, "Đồng ý" }
-                        button { onclick: move |_| { c.act(Body::FriendDeclined { from: p }); }, "✕" }
+                        button { "aria-label": "Từ chối", onclick: move |_| { c.act(Body::FriendDeclined { from: p }); }, Ic { n: "x" } }
                     }
                 }
             }
         }
         if WEB { ui_connect::Connect {} }
-        h2 { if WEB { "🔗 Đang kết nối" } else { "📡 Người chơi quanh đây (cùng WiFi)" } }
+        h2 { if WEB { "Đang kết nối" } else { "Quanh đây (cùng WiFi)" } }
         div { class: "card list",
             if let Some(e) = err { p { class: "small", style: "color:var(--bad)", "{e}" } }
             if nearby.is_empty() {
-                p { class: "muted small", if WEB { "Chưa nối với ai. Bấm “Kết nối” bên trên để đồng bộ với máy của bạn bè." } else { "Chưa thấy ai. Hai máy cần mở app và cùng một mạng WiFi. Lần đầu điện thoại có thể hỏi quyền “Mạng cục bộ” — hãy cho phép." } }
+                p { class: "muted small", if WEB { "Chưa nối với ai. Dùng nút kết nối bên trên để đồng bộ với máy của bạn bè." } else { "Chưa thấy ai. Hai máy cần mở app và cùng một mạng WiFi. Lần đầu điện thoại có thể hỏi quyền “Mạng cục bộ”, hãy cho phép." } }
             }
             for (acc_hex, name) in nearby {
                 {
@@ -152,8 +150,8 @@ pub fn Friends() -> Element {
                     let status = acc.map(|a| st.friend_status(&me, &a)).unwrap_or(FriendStatus::None);
                     rsx! {
                         div { class: "item", key: "{acc_hex}",
-                            span { class: "avatar", "{acc.map(|a| st.avatar(&a)).unwrap_or_default()}" }
-                            b { class: "grow", "{name}" }
+                            if let Some(a) = acc { Who { p: a, size: 42 } }
+                            b { class: "grow nm", "{name}" }
                             match status {
                                 FriendStatus::Friends => rsx! { span { class: "pill ok", "Bạn bè" } },
                                 FriendStatus::Outgoing => rsx! { span { class: "pill warn", "Đã gửi lời mời" } },
@@ -165,27 +163,106 @@ pub fn Friends() -> Element {
                 }
             }
         }
-        h2 { "Bạn bè ({friends.len()})" }
+        h2 { "Danh sách bạn ({friends.len()})" }
         div { class: "card list",
             if friends.is_empty() { p { class: "muted small", "Chưa có bạn bè. Lần đầu kết bạn cần ở gần nhau, cùng WiFi." } }
             for f in friends {
                 {
-                    let h = st.head(&f, Kind::Singles, &rating::Ruleset::v1());
-                    let hd = st.head(&f, Kind::Doubles, &rating::Ruleset::v1());
+                    let h = st.head(&f, Kind::Singles, &rules);
+                    let hd = st.head(&f, Kind::Doubles, &rules);
+                    let on = online.contains(&f.to_hex());
                     rsx! {
-                        div { class: "item", key: "{f}",
-                            span { class: "avatar", "{st.avatar(&f)}" }
-                            div { class: "grow",
-                                b { "{st.display(&f)}" }
-                                div { class: "muted small", "Đơn {h.rating} · Đôi {hd.rating}" }
-                            }
-                            button { class: "ghost small", onclick: move |_| { c.act(Body::Unfriended { other: f }); }, "Huỷ kết bạn" }
+                        PlayerRow { key: "{f}", p: f, sub: rsx! { i { class: if on { "led on" } else { "led" } } "Đơn {h.rating} · Đôi {hd.rating}" },
+                            TierBadge { ix: game::tier_ix(h.rating, h.games), size: 38 }
                         }
                     }
                 }
             }
         }
         if !WEB { ui_connect::Connect {} }
+    }
+}
+
+/// Hồ sơ của một người bạn.
+#[component]
+pub fn PlayerPage(p: AccountId) -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let mut ask = use_signal(|| false);
+    let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
+    if p == me {
+        return rsx! { Profile {} };
+    }
+    let friends = st.are_friends(&me, &p);
+    rsx! {
+        button { class: "back", onclick: move |_| c.go(Screen::Friends), Ic { n: "back" } "Bạn bè" }
+        PlayerHero { p }
+        Career { p }
+        p { class: "muted small", "Số liệu tính từ các trận đã đồng bộ về máy bạn." }
+        if friends {
+            if ask() {
+                div { class: "card",
+                    p { "Huỷ kết bạn với {st.name(&p)}?" }
+                    div { class: "row",
+                        button { class: "danger grow", onclick: move |_| { if c.act(Body::Unfriended { other: p }) { c.go(Screen::Friends) } }, "Huỷ kết bạn" }
+                        button { class: "grow", onclick: move |_| ask.set(false), "Thôi" }
+                    }
+                }
+            } else {
+                button { class: "ghost small", onclick: move |_| ask.set(true), "Huỷ kết bạn" }
+            }
+        }
+    }
+}
+
+/// Đường ELO và huy chương — phần chung của hồ sơ mình và bạn bè.
+#[component]
+fn Career(p: AccountId) -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let me = backend::identity().map(|i| i.account()).unwrap_or(p);
+    let rules = rating::Ruleset::v1();
+    let medals = game::stats(&st, &me, &p, None).medals;
+    let got = medals.iter().filter(|m| m.3).count();
+    rsx! {
+        for (k, title) in [(Kind::Singles, "ELO đánh đơn"), (Kind::Doubles, "ELO đánh đôi")] {
+            {
+                let links = st.ledger(&p, k).to_vec();
+                let mut pts: Vec<i32> = links.iter().map(|l| l.after).collect();
+                pts.insert(0, links.first().map(|l| l.before).unwrap_or(rules.initial));
+                let cut = pts.len().saturating_sub(31);
+                let pts = pts.split_off(cut);
+                rsx! {
+                    h2 { "{title}" }
+                    div { class: "card",
+                        if links.is_empty() { p { class: "muted small", "Chưa có trận xếp hạng nào. Điểm khởi đầu {rules.initial}." } }
+                        else {
+                            EloChart { points: pts }
+                            details {
+                                summary { class: "muted small", "Từng trận" }
+                                for l in links.iter().rev().take(10) {
+                                    div { class: "row spread small ledger", key: "{l.match_id}",
+                                        span { class: "muted", "Trận {l.games_after}" }
+                                        span { class: "num", "{l.before} → {l.after}" }
+                                        span { class: if l.delta >= 0 { "elo-up" } else { "elo-down" }, if l.delta >= 0 { "+{l.delta}" } else { "−{-l.delta}" } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        h2 { "Huy chương ({got}/{medals.len()})" }
+        div { class: "medals",
+            for (icon, title, how, on) in medals {
+                div { key: "{title}", class: if on { "medal on" } else { "medal" },
+                    span { class: "mi", Ic { n: icon } }
+                    b { "{title}" }
+                    span { class: "muted", "{how}" }
+                }
+            }
+        }
     }
 }
 
@@ -202,35 +279,58 @@ pub fn NewMatch() -> Element {
     let friends = st.friends_of(&me);
     let need = badminton_core::state::Match::required_players(kind()) - usize::from(owner_plays());
     let ok = picked().len() == need;
+    let rules = rating::Ruleset::v1();
+    let slots = badminton_core::state::Match::required_players(kind());
+    let mut seats: Vec<Option<AccountId>> = if owner_plays() { vec![Some(me)] } else { vec![] };
+    seats.extend(picked().into_iter().map(Some));
+    seats.resize(slots, None);
     rsx! {
-        h1 { "Tạo trận" }
-        div { class: "card",
-            label { "Loại trận" }
-            div { class: "seg",
-                button { class: if kind() == Kind::Singles { "on" } else { "" }, onclick: move |_| { kind.set(Kind::Singles); picked.set(vec![]) }, "Đơn" }
-                button { class: if kind() == Kind::Doubles { "on" } else { "" }, onclick: move |_| { kind.set(Kind::Doubles); picked.set(vec![]) }, "Đôi" }
-            }
-            label { "Tính điểm" }
-            div { class: "seg",
-                button { class: if ranked() { "on" } else { "" }, onclick: move |_| ranked.set(true), "🏆 Xếp hạng (tính ELO)" }
-                button { class: if !ranked() { "on" } else { "" }, onclick: move |_| ranked.set(false), "🤝 Giao hữu" }
-            }
-            label { "Chế độ" }
-            div { class: "seg",
-                button { class: if mode() == Mode::Referee { "on" } else { "" }, onclick: move |_| mode.set(Mode::Referee), "🧑‍⚖️ Tự bấm điểm" }
-                button { class: if mode() == Mode::AutoRecord { "on" } else { "" }, onclick: move |_| mode.set(Mode::AutoRecord), "🎥 Quay video" }
-            }
-            p { class: "muted small",
-                if mode() == Mode::Referee { "Một người làm trọng tài bấm điểm từng pha, app tự tính luật BWF. Không có video — nhẹ và nhanh nhất. Sau trận vẫn thêm video được." }
-                else { "Quay cả trận rồi nhập tỷ số. Video lưu trong máy, KHÔNG tự phân tích — chỉ phân tích khi bạn bấm." }
-            }
-            label { "Bạn" }
-            div { class: "seg",
-                button { class: if owner_plays() { "on" } else { "" }, onclick: move |_| { owner_plays.set(true); picked.set(vec![]) }, "Cùng chơi" }
-                button { class: if !owner_plays() { "on" } else { "" }, onclick: move |_| { owner_plays.set(false); picked.set(vec![]) }, "Chỉ làm trọng tài" }
+        h1 { "Chọn chế độ" }
+        div { class: "modes",
+            for (k, title, sub, icon) in [(Kind::Singles, "Đánh đơn", "1 đấu 1", "user"), (Kind::Doubles, "Đánh đôi", "2 đấu 2", "friends")] {
+                button { key: "{title}", class: if kind() == k { "mode on" } else { "mode" }, onclick: move |_| { kind.set(k); picked.set(vec![]) },
+                    CourtArt {}
+                    Ic { n: icon }
+                    b { "{title}" }
+                    span { "{sub}" }
+                }
             }
         }
-        h2 { "Mời bạn bè ({picked().len()}/{need})" }
+        div { class: "card",
+            div { class: "seg",
+                button { class: if ranked() { "on" } else { "" }, onclick: move |_| ranked.set(true), Ic { n: "trophy" } "Xếp hạng" }
+                button { class: if !ranked() { "on" } else { "" }, onclick: move |_| ranked.set(false), Ic { n: "handshake" } "Giao hữu" }
+            }
+            div { class: "seg",
+                button { class: if mode() == Mode::Referee { "on" } else { "" }, onclick: move |_| mode.set(Mode::Referee), Ic { n: "whistle" } "Bấm điểm" }
+                button { class: if mode() == Mode::AutoRecord { "on" } else { "" }, onclick: move |_| mode.set(Mode::AutoRecord), Ic { n: "camera" } "Quay video" }
+            }
+            div { class: "seg",
+                button { class: if owner_plays() { "on" } else { "" }, onclick: move |_| { owner_plays.set(true); picked.set(vec![]) }, "Tôi cùng chơi" }
+                button { class: if !owner_plays() { "on" } else { "" }, onclick: move |_| { owner_plays.set(false); picked.set(vec![]) }, "Tôi làm trọng tài" }
+            }
+            p { class: "muted small",
+                if ranked() { "Tính ELO khi mọi người chơi xác nhận. " } else { "Không tính ELO. " }
+                if mode() == Mode::Referee { "Bấm điểm từng pha, app tự tính luật BWF. Sau trận vẫn thêm video được." }
+                else { "Quay cả trận rồi nhập tỷ số. Video nằm trong máy, chỉ phân tích khi bạn bấm." }
+            }
+        }
+        h2 { "Đội hình ({seats.iter().flatten().count()}/{slots})" }
+        div { class: "seats", style: "--n:{slots}",
+            for (i, s) in seats.into_iter().enumerate() {
+                match s {
+                    Some(p) => rsx! {
+                        div { key: "{i}", class: "seat on",
+                            Who { p, size: 58, frame: "gold" }
+                            b { "{st.name(&p)}" }
+                            span { class: "muted", if p == me { "Bạn" } else { "{st.head(&p, kind(), &rules).rating}" } }
+                        }
+                    },
+                    None => rsx! { div { key: "{i}", class: "seat", span { class: "hole", Ic { n: "plus" } } b { "Trống" } span { class: "muted", "Mời bên dưới" } } },
+                }
+            }
+        }
+        h2 { "Mời bạn bè" }
         div { class: "card list",
             if friends.is_empty() {
                 p { class: "muted small", "Bạn chưa có bạn bè. Chỉ mời được người trong danh sách bạn bè (kết bạn ở tab Bạn bè)." }
@@ -238,19 +338,20 @@ pub fn NewMatch() -> Element {
             for f in friends {
                 {
                     let on = picked().contains(&f);
+                    let h = st.head(&f, kind(), &rules);
                     rsx! {
                         div { class: "item", key: "{f}",
-                            span { class: "avatar", "{st.avatar(&f)}" }
-                            b { class: "grow", "{st.display(&f)}" }
+                            Who { p: f, size: 42 }
+                            div { class: "grow", div { class: "nm", "{st.name(&f)}" } div { class: "muted small", "{h.rating} · {fmt::tier(h.rating, h.games)}" } }
                             button {
-                                class: if on { "primary" } else { "" },
+                                class: if on { "picked" } else { "" },
                                 disabled: !on && picked().len() >= need,
                                 onclick: move |_| {
                                     let mut v = picked();
                                     if let Some(i) = v.iter().position(|x| *x == f) { v.remove(i); } else { v.push(f); }
                                     picked.set(v);
                                 },
-                                if on { "✓ Đã chọn" } else { "Mời" }
+                                if on { Ic { n: "check" } "Đã chọn" } else { "Mời" }
                             }
                         }
                     }
@@ -258,7 +359,7 @@ pub fn NewMatch() -> Element {
             }
         }
         button {
-            class: "primary big",
+            class: "primary cta stick",
             disabled: !ok,
             onclick: move |_| {
                 let mid = new_match_id();
@@ -277,7 +378,7 @@ pub fn NewMatch() -> Element {
                     c.go(Screen::Match(mid));
                 }
             },
-            "Tạo phòng chờ"
+            if ok { "Tạo phòng" } else { "Chọn thêm {need - picked().len()} người" }
         }
     }
 }
@@ -290,28 +391,48 @@ pub fn Ranking() -> Element {
     let mut kind = use_signal(|| Kind::Singles);
     let rules = rating::Ruleset::v1();
     let board = st.leaderboard(&me, kind(), &rules);
+    let podium: Vec<_> = if board.len() >= 3 { vec![(2, board[1]), (1, board[0]), (3, board[2])] } else { vec![] };
+    let skip = if podium.is_empty() { 0 } else { 3 };
+    let mine = st.head(&me, kind(), &rules);
+    let my_ix = game::tier_ix(mine.rating, mine.games);
     rsx! {
-        h1 { "Xếp hạng bạn bè" }
+        h1 { "Bảng xếp hạng" }
         div { class: "seg",
             button { class: if kind() == Kind::Singles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Singles), "Đánh đơn" }
             button { class: if kind() == Kind::Doubles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Doubles), "Đánh đôi" }
         }
-        div { class: "card",
-            table {
-                thead { tr { th { "#" } th { "Người chơi" } th { "ELO" } th { "Hạng" } } }
-                tbody {
-                    for (i, (p, r, g)) in board.into_iter().enumerate() {
-                        tr { key: "{p}", style: if p == me { "background:#22c55e14" } else { "" },
-                            td { class: if i < 3 { "rank top" } else { "rank" }, "{i + 1}" }
-                            td { "{st.avatar(&p)} {st.display(&p)}" }
-                            td { b { "{r}" } }
-                            td { class: "small", "{fmt::tier(r, g)}" }
-                        }
+        if !podium.is_empty() {
+            div { class: "podium",
+                CourtArt {}
+                for (n, (p, r, g)) in podium {
+                    button { key: "{p}", class: "step s{n}", onclick: move |_| c.go(Screen::Player(p)),
+                        if n == 1 { Ic { n: "crown" } }
+                        Who { p, size: if n == 1 { 84 } else { 62 }, frame: if n == 1 { "gold" } else { "" } }
+                        b { "{st.name(&p)}" }
+                        span { class: "plinth", span { class: "num", "{r}" } span { class: "small", "{fmt::tier(r, g)}" } i { "{n}" } }
                     }
                 }
             }
         }
-        p { class: "muted small", "Chỉ trận Xếp hạng được tất cả người chơi xác nhận mới tính ELO. 10 trận đầu là giai đoạn xếp hạng (điểm thay đổi nhanh hơn). Bảng chỉ gồm bạn bè — điểm của người chưa gặp lại cùng WiFi có thể chưa mới nhất." }
+        div { class: "card list",
+            for (i, (p, r, g)) in board.into_iter().enumerate().skip(skip) {
+                div { key: "{p}", class: if p == me { "ladder me" } else { "ladder" },
+                    span { class: "rank", "{i + 1}" }
+                    PlayerRow { p, sub: rsx! { "{fmt::tier(r, g)}" }, TierBadge { ix: game::tier_ix(r, g), size: 34 } span { class: "num big-num", "{r}" } }
+                }
+            }
+        }
+        h2 { "Các bậc hạng" }
+        div { class: "tiers",
+            for (i, t) in game::TIERS.iter().enumerate() {
+                div { key: "{i}", class: if my_ix == Some(i) { "tier on" } else { "tier" },
+                    TierBadge { ix: Some(i), size: 58 }
+                    b { "{t.name}" }
+                    span { class: "muted num", if i == 0 { "dưới {rules.tiers[1].min_rating}" } else { "{rules.tiers[i].min_rating}" } }
+                }
+            }
+        }
+        p { class: "muted small", "Chỉ trận Xếp hạng được mọi người chơi xác nhận mới tính ELO. 10 trận đầu là giai đoạn phân hạng, điểm thay đổi nhanh hơn. Bảng chỉ gồm bạn bè; điểm của người lâu chưa đồng bộ có thể chưa mới nhất." }
     }
 }
 
@@ -325,7 +446,6 @@ pub fn Profile() -> Element {
     let mut name = use_signal(|| st.name(&me));
     let mut avatar = use_signal(|| st.avatar(&me));
     let mut show_phrase = use_signal(|| false);
-    let rules = rating::Ruleset::v1();
     let (port, log, peers) = {
         let s = net::shared();
         (s.port, s.log.iter().take(8).cloned().collect::<Vec<_>>(), s.peers.values().filter(|p| p.last_seen.elapsed().as_secs() < net::ALIVE_S).count())
@@ -336,58 +456,37 @@ pub fn Profile() -> Element {
         .map(|a| a.devices.iter().map(|(d, i)| (format!("{} ({})", i.label, &d.to_hex()[..6]), i.revoked_at.is_some())).collect())
         .unwrap_or_default();
     rsx! {
-        h1 { "Tôi" }
-        div { class: "card",
-            div { class: "row",
-                span { class: "avatar", "{avatar}" }
-                b { "{display_name(&name(), &me)}" }
-                if backend::is_admin(&me) { span { class: "pill info", "👑 Admin" } }
-            }
+        PlayerHero { p: me }
+        Career { p: me }
+        h2 { "Cài đặt" }
+        details { class: "card",
+            summary { Ic { n: "edit" } "Tên và huy hiệu" }
             label { "Tên hiển thị" }
             input { value: "{name}", maxlength: "24", oninput: move |e| name.set(e.value()) }
-            label { "Ảnh đại diện" }
-            div { class: "emoji-row",
+            p { class: "muted small", "Sẽ hiện là {display_name(&name(), &me)}. Đổi tên không đổi ID: lịch sử, ELO và bạn bè vẫn giữ nguyên." }
+            label { "Huy hiệu" }
+            div { class: "avatars",
                 for a in AVATARS {
-                    button { key: "{a}", class: if avatar() == a { "on" } else { "" }, onclick: move |_| avatar.set(a.to_string()), "{a}" }
+                    button { key: "{a}", class: if avatar() == a { "on" } else { "" }, "aria-label": "{a}", onclick: move |_| avatar.set(a.to_string()), Emblem { e: a, size: 46 } }
                 }
             }
-            button { class: "big", onclick: move |_| { if c.act(Body::ProfileUpdated { name: name(), avatar: avatar() }) { c.say("Đã lưu hồ sơ") } }, "Lưu hồ sơ" }
-            p { class: "muted small", "Đổi tên không đổi ID: lịch sử, ELO và bạn bè vẫn giữ nguyên." }
+            button { class: "primary big", onclick: move |_| { if c.act(Body::ProfileUpdated { name: name(), avatar: avatar() }) { c.say("Đã lưu hồ sơ") } }, "Lưu hồ sơ" }
         }
-        for (k, title) in [(Kind::Singles, "Sổ ELO đánh đơn"), (Kind::Doubles, "Sổ ELO đánh đôi")] {
-            {
-                let h = st.head(&me, k, &rules);
-                let links = st.ledger(&me, k).to_vec();
-                rsx! {
-                    h2 { "{title}: {h.rating} · {fmt::tier(h.rating, h.games)}" }
-                    div { class: "card",
-                        if links.is_empty() { p { class: "muted small", "Chưa có trận xếp hạng nào. Điểm khởi đầu {rules.initial}." } }
-                        for l in links.iter().rev().take(10) {
-                            div { class: "row spread small", key: "{l.match_id}", style: "padding:4px 0",
-                                span { class: "muted", "Trận {l.games_after}" }
-                                span { "{l.before} → {l.after}" }
-                                span { class: if l.delta >= 0 { "elo-up" } else { "elo-down" }, if l.delta >= 0 { "+{l.delta}" } else { "{l.delta}" } }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        h2 { "Thiết bị của tài khoản" }
-        div { class: "card list",
+        details { class: "card list",
+            summary { Ic { n: "device" } "Thiết bị của tài khoản" }
             for (d, revoked) in devices {
                 div { class: "item", key: "{d}", span { class: "grow", "{d}" } if revoked { span { class: "pill bad", "đã thu hồi" } } }
             }
             p { class: "muted small", "Dùng cùng tài khoản trên máy khác (ví dụ laptop làm trạm phân tích): chọn “Khôi phục” và nhập 12 từ (hoặc “Đăng nhập” nếu là tài khoản nhóm)." }
         }
-        h2 { "Đồng bộ" }
-        div { class: "card small",
+        details { class: "card small",
+            summary { Ic { n: "sync" } "Đồng bộ" }
             p { if WEB { "Đang nối với {peers} máy" } else { "Đang mở cổng {port} · thấy {peers} máy quanh đây" } }
             for (i, l) in log.into_iter().enumerate() { div { key: "{i}", class: "muted", "{l}" } }
-            if !WEB { button { onclick: move |_| { net::kick(); c.say("Đang đồng bộ…") }, "🔄 Đồng bộ ngay" } }
+            if !WEB { button { onclick: move |_| { net::kick(); c.say("Đang đồng bộ…") }, "Đồng bộ ngay" } }
         }
-        h2 { "Bảo mật" }
-        div { class: "card",
+        details { class: "card",
+            summary { Ic { n: "lock" } "Mã khôi phục" }
             if show_phrase() {
                 div { class: "phrase",
                     for (i, w) in backend::store().recovery_phrase().ok().flatten().unwrap_or_default().split_whitespace().enumerate() {
@@ -397,9 +496,9 @@ pub fn Profile() -> Element {
                 button { onclick: move |_| show_phrase.set(false), "Ẩn" }
             } else {
                 p { class: "muted small", "12 từ khôi phục là chìa khoá duy nhất của tài khoản. Đừng cho ai xem." }
-                button { onclick: move |_| show_phrase.set(true), "🔐 Xem 12 từ khôi phục" }
+                button { onclick: move |_| show_phrase.set(true), "Xem 12 từ khôi phục" }
             }
         }
-        p { class: "muted small", "Dữ liệu: {backend::data_dir().display()}" }
+        p { class: "muted small center", "Dữ liệu: {backend::data_dir().display()}" }
     }
 }

@@ -24,6 +24,8 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]] · [[LOCAL_FIRST]]
 
 Dữ liệu app: `%LOCALAPPDATA%\\badminton-ai` (đổi bằng biến `BADMINTON_DATA`, ví dụ để chạy 2 tài khoản trên 1 máy).
 
+Giao diện app: `game.rs` (icon, huy hiệu, hạng, sân, thống kê, biểu đồ, thẻ người chơi), `style.css` (toàn bộ màu và khối), `assets/` (font).
+
 ## Lệnh
 
 ```powershell

@@ -98,7 +98,7 @@ Sau khi phân tích:
 4. Ảnh thành **Bộ sưu tập của trận đó**, giống lịch sử đấu trong game. **Mỗi trận một bộ riêng, không trộn với trận khác.** Bộ sưu tập được đồng bộ cho những người **được xem trận** (mục 10.5). Máy người xem chỉ tải **ảnh thu nhỏ** trước, ảnh gốc chỉ tải khi mở xem, để không đầy bộ nhớ.
 5. Dung lượng ước tính: ảnh JPEG ~150–300KB × 10–30 ảnh = **~3–9MB mỗi trận**, so với 2–4GB cho một video 1080p60 dài 30 phút.
 
-## 6. Bảng tin trận đấu (kiểu mạng xã hội)
+## 6. Sảnh và lịch sử đấu (bảng tin kiểu mạng xã hội)
 
 Mỗi trận là một thẻ trên bảng tin:
 

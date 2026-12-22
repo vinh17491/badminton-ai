@@ -3,6 +3,7 @@
 
 mod analysis;
 mod backend;
+mod game;
 #[cfg_attr(target_arch = "wasm32", path = "net_web.rs")]
 mod net;
 #[cfg_attr(target_arch = "wasm32", path = "ui_connect_web.rs")]
@@ -27,8 +28,6 @@ pub async fn sleep(d: Duration) {
     tokio::time::sleep(d).await;
 }
 
-const CSS: &str = include_str!("style.css");
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Screen {
     Feed,
@@ -37,6 +36,7 @@ pub enum Screen {
     Ranking,
     Profile,
     Match(String),
+    Player(badminton_core::AccountId),
 }
 
 #[derive(Clone, Copy)]
@@ -56,6 +56,8 @@ impl Ctx {
     }
     pub fn go(mut self, s: Screen) {
         self.screen.set(s);
+        // Sang màn mới thì về đầu trang.
+        document::eval("window.scrollTo(0,0)");
     }
     /// Phát một sự kiện của mình rồi vẽ lại.
     pub fn act(self, body: badminton_core::Body) -> bool {
@@ -147,7 +149,7 @@ fn App() -> Element {
             tick += 1;
             #[cfg(target_arch = "wasm32")]
             if let Some(e) = store::Store::write_error() {
-                c.say(format!("⚠️ KHÔNG lưu được dữ liệu vào máy: {e}"));
+                c.say(format!("KHÔNG lưu được dữ liệu vào máy: {e}"));
             }
         }
     });
@@ -163,18 +165,19 @@ fn App() -> Element {
     });
 
     rsx! {
-        style { {CSS} }
+        style { {game::CSS.as_str()} }
         div { class: "app",
             if !has_account() {
                 ui_social::Onboarding { done: has_account }
             } else {
-                div { class: "content",
+                div { class: "content", key: "{screen():?}",
                     match screen() {
                         Screen::Feed => rsx! { ui_feed::Feed {} },
                         Screen::Friends => rsx! { ui_social::Friends {} },
                         Screen::NewMatch => rsx! { ui_social::NewMatch {} },
                         Screen::Ranking => rsx! { ui_social::Ranking {} },
                         Screen::Profile => rsx! { ui_social::Profile {} },
+                        Screen::Player(p) => rsx! { ui_social::PlayerPage { p } },
                         Screen::Match(id) => rsx! { ui_match::MatchPage { mid: id } },
                     }
                 }
@@ -193,28 +196,30 @@ fn TabBar() -> Element {
     let cur = (c.screen)();
     let st = (c.st)();
     let me = backend::identity().map(|i| i.account());
-    let badge = me.map(|m| st.incoming_requests(&m).len() + st.pending_invites(&m).len()).unwrap_or(0);
-    let tab = |s: Screen, icon: &'static str, label: &'static str| {
-        let active = std::mem::discriminant(&cur) == std::mem::discriminant(&s) && !matches!(cur, Screen::Match(_))
-            || matches!((&cur, &s), (Screen::Match(_), Screen::Feed));
-        let s2 = s.clone();
+    let requests = me.map(|m| st.incoming_requests(&m).len()).unwrap_or(0);
+    let invites = me.map(|m| st.pending_invites(&m).len()).unwrap_or(0);
+    let tab = |s: Screen, icon: &'static str, label: &'static str, badge: usize| {
+        let active = match &cur {
+            Screen::Match(_) => s == Screen::Feed,
+            Screen::Player(_) => s == Screen::Friends,
+            x => *x == s,
+        };
+        let play = s == Screen::NewMatch;
         rsx! {
-            button { class: if active { "tab active" } else { "tab" }, onclick: move |_| c.go(s2.clone()),
-                span { class: "ti", "{icon}" }
+            button { class: if active { "tab active" } else { "tab" }, class: if play { "tabplay" }, onclick: move |_| c.go(s.clone()),
+                span { class: "ti", game::Ic { n: icon } }
                 span { class: "tl", "{label}" }
+                if badge > 0 { span { class: "dot", "{badge}" } }
             }
         }
     };
     rsx! {
         nav { class: "tabbar",
-            {tab(Screen::Feed, "🏠", "Bảng tin")}
-            div { class: "tabwrap",
-                {tab(Screen::Friends, "👥", "Bạn bè")}
-                if badge > 0 { span { class: "dot", "{badge}" } }
-            }
-            {tab(Screen::NewMatch, "➕", "Tạo trận")}
-            {tab(Screen::Ranking, "🏆", "Xếp hạng")}
-            {tab(Screen::Profile, "👤", "Tôi")}
+            {tab(Screen::Feed, "home", "Sảnh", invites)}
+            {tab(Screen::Friends, "friends", "Bạn bè", requests)}
+            {tab(Screen::NewMatch, "play", "Đấu", 0)}
+            {tab(Screen::Ranking, "trophy", "Xếp hạng", 0)}
+            {tab(Screen::Profile, "user", "Hồ sơ", 0)}
         }
     }
 }
@@ -271,8 +276,8 @@ pub mod fmt {
     pub fn tier(r: i32, games: u32) -> String {
         let rules = rating::Ruleset::v1();
         match rules.tier(r, games) {
-            Some(t) => t.name.clone(),
-            None => format!("Xếp hạng ({games}/{})", rules.provisional_games),
+            Some(_) => crate::game::TIERS[crate::game::tier_ix(r, games).unwrap_or(0)].name.into(),
+            None => format!("Phân hạng {games}/{}", rules.provisional_games),
         }
     }
 }

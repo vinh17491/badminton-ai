@@ -32,7 +32,7 @@ pub fn InstallHint() -> Element {
     }
     rsx! {
         div { class: "card", style: "border-color:var(--warn)",
-            b { "📲 Cài lên màn hình chính trước" }
+            b { "Cài lên màn hình chính trước" }
             p { class: "small", "Trong Safari: bấm nút Chia sẻ (ô vuông có mũi tên lên) → “Thêm vào MH chính”, rồi mở app từ biểu tượng mới. " b { "Hãy đăng nhập trong app đó" } ", vì dữ liệu ở tab Safari không chuyển sang và Safari có thể tự xoá sau 7 ngày không dùng." }
         }
     }
@@ -68,7 +68,7 @@ fn Copy(code: String) -> Element {
         button { class: "ghost small", onclick: move |_| {
             let code = code.clone();
             spawn(async move { c.say(if net::bm_copy(&code).await.is_ok() { "Đã chép mã" } else { "Không chép được mã" }) });
-        }, "📋 Chép mã" }
+        }, "Chép mã" }
     }
 }
 
@@ -76,7 +76,7 @@ fn connected(c: Ctx, p: net::Pending, initiator: bool) {
     net::run(p, initiator);
     net::bm_camera_off();
     set(Step::Idle);
-    c.say("✅ Đã kết nối. Để cả hai app mở, mọi thay đổi tự đồng bộ.");
+    c.say("Đã kết nối. Để cả hai app mở, mọi thay đổi tự đồng bộ.");
 }
 
 fn fail(c: Ctx, e: anyhow::Error) {
@@ -182,8 +182,8 @@ pub fn Connect() -> Element {
             match STEP() {
                 Step::Idle => rsx! {
                     p { class: "small", "Hai máy cùng WiFi. Một máy hiện mã, máy kia quét, rồi quét ngược lại." }
-                    button { class: "primary big", onclick: move |_| { spawn(invite(c)); }, "🔗 Kết nối: hiện mã (máy 1)" }
-                    button { class: "big", onclick: move |_| set(Step::Scan(None)), "📷 Quét mã của bạn (máy 2)" }
+                    button { class: "primary big", onclick: move |_| { spawn(invite(c)); }, "Kết nối: hiện mã (máy 1)" }
+                    button { class: "big", onclick: move |_| set(Step::Scan(None)), "Quét mã của bạn (máy 2)" }
                     p { class: "muted small", "Đánh đôi: để một máy làm máy 1 và nối lần lượt với 3 máy kia." }
                 },
                 Step::Busy(t) => rsx! { p { "{t}" } {cancel} },
