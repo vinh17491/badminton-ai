@@ -12,16 +12,136 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<style>html{background:#077a4e}body{margin:0;color:#fff;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}#load{padding:34vh 20px 0;text-align:center}</style>
+__PRELOAD__
+<style>
+@font-face{font-family:SairaLoad;font-weight:800;font-display:swap;src:url(saira.woff2) format("woff2")}
+html{background:#077a4e}body{margin:0;color:#fff;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
+#load{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center;background:linear-gradient(#06452f,#077a4e 45%,#0a9a63);transition:opacity .25s}
+#load.done{opacity:0;pointer-events:none}
+#load svg{width:min(86vw,58vh,420px);height:auto;overflow:visible}
+#load h1{font:800 clamp(38px,9vmin,60px)/1 SairaLoad,"Arial Narrow",sans-serif;margin:0}#load h1 b{color:#ffdc1f}
+#load p{margin:0;min-height:24px;font-size:16px;font-variant-numeric:tabular-nums}
+#load button{font:600 17px/1.2 inherit;font-family:inherit;min-height:48px;margin:6px;padding:10px 20px;border:0;border-radius:7px;background:#ffdc1f;color:#0d2230}
+#fly{transform-origin:160px 236px;transform:rotate(-47deg);transition:transform .25s linear}
+#load.idle #fly{animation:fly 1.5s cubic-bezier(.3,.1,.6,1) infinite}@keyframes fly{0%{transform:rotate(-47deg)}70%,100%{transform:rotate(47deg)}80%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#load.idle #fly{animation:none;transform:none}}
+</style>
 </head>
 <body>
-<div id="main"><div id="load"><img src="art/shuttle.webp" width="120" height="125" alt=""><br>Đang mở…</div></div>
+<div id="main"></div>
+<!-- Màn chờ: quả cầu bay qua lưới theo đúng phần đã tải. -->
+<div id="load">
+  <svg viewBox="0 0 320 190" aria-hidden="true" fill="none">
+    <path d="M14 176H282L306 148H56Z" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-width="2" stroke-opacity=".75"/>
+    <path d="M148 146 180 122M148 155 180 130M155 176V130M162 168V126M169 160V120M176 153V116" stroke="#fff" stroke-opacity=".5"/>
+    <path d="M148 178V137L180 113V150" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M35.700 120.100A170 170 0 0 1 284.300 120.100" stroke="#fff" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round" opacity=".6"/>
+    <path id="trail" d="M35.700 120.100A170 170 0 0 1 284.300 120.100" pathLength="1" stroke="#ffdc1f" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 2"/>
+    <g id="fly"><g transform="translate(160 66)"><path d="M10-6-26-15-20-8-28-5-21 0-28 5-20 8-26 15 10 6Z" fill="#fff"/><path d="M6-4-20-8M7 0H-21M6 4-20 8M-10-10V10" stroke="#9fc7b5" stroke-width="1.500"/><path d="M8-7h6a7 7 0 0 1 0 14H8Z" fill="#ffdc1f"/></g></g>
+  </svg>
+  <h1>Badminton <b>AI</b></h1>
+  <p id="say" role="status">Đang mở…</p>
+</div>
 <script type="module">
-  import init from "./app.js";
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  init().then(() => document.getElementById("load")?.remove()).catch((e) => {
-    document.getElementById("load").textContent = "Không mở được app: " + e + ". Hãy cập nhật iOS/trình duyệt.";
+const $ = (id) => document.getElementById(id), V = "__VERSION__", SIZE = __WASM_SIZE__;
+const sw = navigator.serviceWorker, box = $("load"), begin = performance.now();
+
+// ───── Tải và chạy ─────
+let shown = 0;
+const progress = (k) => {
+  if (k < 1 && k - shown < .01) return;
+  shown = k;
+  box.classList.remove("idle");
+  $("fly").style.transform = `rotate(${-47 + 94 * k}deg)`;
+  $("trail").setAttribute("stroke-dasharray", `${k} 2`);
+  $("say").textContent = k < 1 ? `Đang tải ${Math.round(k * 100)}%` : "Đang mở dữ liệu…";
+};
+async function compile() {
+  const r = await fetch(`app_bg.wasm?v=${V}`);
+  if (!r.ok) throw new Error("máy chủ trả lời " + r.status);
+  let body = r;
+  // Có sẵn trong máy thì để nguyên, trình duyệt dùng lại được bản đã dịch.
+  if (!sw?.controller && r.body && window.TransformStream) {
+    let got = 0;
+    const count = new TransformStream({ transform(c, k) { got += c.length; progress(Math.min(1, got / SIZE)); k.enqueue(c); } });
+    body = new Response(r.body.pipeThrough(count), { headers: { "content-type": "application/wasm" } });
+  } else box.classList.add("idle");
+  return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(body) : WebAssembly.compile(await body.arrayBuffer());
+}
+const mounted = new Promise((ok) => {
+  const o = new MutationObserver(() => { if (document.querySelector(".app")) { o.disconnect(); ok(); } });
+  o.observe($("main"), { childList: true, subtree: true });
+});
+mounted.then(() => { box.classList.add("done"); setTimeout(() => box.remove(), performance.now() - begin < 400 ? 0 : 260); });
+try {
+  const [js, module_or_path] = await Promise.all([import(`./app.js?v=${V}`), compile()]);
+  progress(1);
+  await js.default({ module_or_path });
+} catch (e) {
+  box.classList.remove("idle");
+  $("say").textContent = navigator.onLine ? `Không mở được app: ${e?.message ?? e}. Thử lại, hoặc cập nhật iOS/trình duyệt.` : "Chưa có mạng. Lần đầu mở cần Internet để tải app, từ lần sau thì không.";
+  const again = document.createElement("button");
+  again.textContent = "Thử lại";
+  // Bỏ phần đã tải của app (không đụng tới trận và tài khoản) rồi tải lại từ đầu.
+  again.onclick = async () => {
+    if (navigator.onLine) try {
+      for (const k of await caches.keys()) if (k.startsWith("bm-")) await caches.delete(k);
+      await (await sw?.getRegistration())?.unregister();
+    } catch {}
+    location.reload();
+  };
+  box.append(again);
+}
+
+// ───── Bản mới ─────
+// Tải sẵn ở nền, chỉ đổi khi không ai đang làm dở. Rust ghi việc đang làm vào .app[data-hold]:
+// "play" = đang bấm điểm (không bao giờ tải lại), "busy" = đang điền hoặc chờ gì đó (chỉ đổi khi người dùng bấm nút).
+if (sw) {
+  const links = new Set(), RTC = window.RTCPeerConnection;
+  if (RTC) window.RTCPeerConnection = class extends RTC { constructor(...a) { super(...a); links.add(this); } };
+  let reg, ready = false, going = false, touched = false, had = !!sw.controller, last = Date.now();
+  for (const t of ["pointerdown", "keydown"]) addEventListener(t, () => { touched = true; }, { capture: true, passive: true, once: true });
+  const hold = () => document.querySelector(".app")?.dataset.hold ?? "play";
+  const typing = () => [...document.querySelectorAll("input,textarea")].some((e) => e === document.activeElement || (/^(text|password|number|textarea)$/.test(e.type) && e.value));
+  const quiet = () => !hold() && !typing() && !document.querySelector(".modal-bg,.levelup") && ![...links].some((l) => !/closed|failed/.test(l.connectionState));
+  // Chờ các lệnh ghi đang dở xong: giao dịch ghi mới chỉ chạy sau những giao dịch trước nó.
+  const saved = () => Promise.race([new Promise((r) => setTimeout(r, 1500)), new Promise((ok) => {
+    const q = indexedDB.open("badminton-ai");
+    q.onerror = ok;
+    q.onsuccess = () => { const t = q.result.transaction("kv", "readwrite"); t.objectStore("kv").count(); t.oncomplete = t.onabort = () => { q.result.close(); ok(); }; };
+  })]);
+  const swap = async (asked) => {
+    if (going || hold() === "play") return;
+    going = true;
+    await saved();
+    if (reg?.waiting) await new Promise((ok) => { sw.addEventListener("controllerchange", ok, { once: true }); setTimeout(ok, 4000); reg.waiting.postMessage("skip"); });
+    // Hỏi lại lần cuối: trong lúc chờ có thể vừa bắt đầu một trận.
+    if (asked ? hold() === "play" : !quiet()) return void (going = false);
+    try { sessionStorage.bmNew = "1"; } catch {}
+    location.reload();
+  };
+  const found = () => {
+    ready = true;
+    document.documentElement.classList.add("newver");
+    if (quiet() && (!touched || document.hidden)) swap();
+  };
+  window.bmUpdate = () => swap(true);
+  const track = (w) => w?.addEventListener("statechange", () => { if (w.state === "installed" && sw.controller) found(); });
+  sw.addEventListener("controllerchange", () => { if (had && !going) found(); had = true; });
+  document.addEventListener("visibilitychange", () => {
+    if (ready) { if (document.hidden) found(); }
+    else if (!document.hidden && Date.now() - last > 9e5) { last = Date.now(); reg?.update().catch(() => {}); }
   });
+  // Đăng ký sau khi app đã hiện, để việc cất file không giành đường truyền với lần tải đầu.
+  mounted.then(async () => {
+    reg = await sw.register("sw.js", { updateViaCache: "none" });
+    if (reg.waiting && sw.controller) found();
+    track(reg.installing);
+    reg.addEventListener("updatefound", () => track(reg.installing));
+    const { active } = await sw.ready;
+    setTimeout(() => active.postMessage(navigator.connection?.saveData ? "fill-light" : "fill"), 2500);
+  }).catch(() => {});
+}
 </script>
 </body>
 </html>
