@@ -160,6 +160,22 @@ pub fn overall(a: &[Option<u8>; 6]) -> Option<u32> {
     (v.len() >= 4).then(|| (v.iter().sum::<u32>() + v.len() as u32 / 2) / v.len() as u32)
 }
 
+/// Danh hiệu theo trục mạnh nhất, cùng thứ tự với `REAL_AXES`.
+const TITLES: [&str; 6] = ["Cây săn điểm", "Bức tường", "Bậc thầy giao cầu", "Vua ván sát nút", "Cỗ máy bền bỉ", "Tay vợt vào phom"];
+
+/// Lối chơi đọc từ chỉ số thực chiến: (danh hiệu, trục mạnh nhất, trục yếu nhất nếu thật sự kém hơn).
+/// Chưa đủ chỉ số để có điểm tổng thì không đặt tên (luật A11).
+pub fn persona(v: &[Option<u8>; 6]) -> Option<(&'static str, usize, Option<usize>)> {
+    overall(v)?;
+    let have: Vec<(u8, usize)> = (0..6).filter_map(|i| Some((v[i]?, i))).collect();
+    // Bằng nhau thì lấy trục đứng trước.
+    let top = have.iter().max_by_key(|x| (x.0, std::cmp::Reverse(x.1)))?;
+    let low = have.iter().min_by_key(|x| (x.0, x.1))?;
+    // Chỉ khen khi thật sự có trục khá.
+    let title = if top.0 >= 60 { TITLES[top.1] } else { "Đang tìm lối chơi" };
+    Some((title, top.1, (low.0 < top.0).then_some(low.1)))
+}
+
 pub fn tally(st: &State, viewer: &AccountId, who: &AccountId) -> Tally {
     let mut t = Tally::default();
     for m in st.feed(viewer).into_iter().rev() {
@@ -250,8 +266,15 @@ pub fn SkillCard(p: AccountId) -> Element {
         .filter(|o| o.iter().any(|x| x.is_some()));
     let any = v.iter().any(|x| x.is_some());
     let accent = photo(&backend::banner(&st, &p)).accent;
+    let kind = persona(&real);
     rsx! {
         div { class: "card skills", style: "--me:{accent}",
+            if let (Some((title, top, low)), false) = (kind, show_self) {
+                div { class: "persona",
+                    b { "{title}" }
+                    span { "Mạnh nhất: {REAL_AXES[top]}" if let Some(i) = low { ". " if p == me { "Cần luyện" } else { "Điểm yếu" } ": {REAL_AXES[i]}" } }
+                }
+            }
             div { class: "row spread",
                 h3 { "Chỉ số" }
                 if let Some(o) = overall(&v) { div { class: "ovr", small { "Tổng" } "{o}" } }
@@ -265,9 +288,10 @@ pub fn SkillCard(p: AccountId) -> Element {
                 div { class: "legend center-row", span { i { class: "k-me" } "{st.name(&p)}" } span { i { class: "k-you" } "Bạn" } }
             }
             if show_self {
-                p { class: "muted small center", if any { "Do {st.name(&p)} tự chấm, chỉ để tham khảo." } else if p == me { "Bạn chưa tự chấm. Vào “Trang trí thẻ” bên dưới để chấm sáu kỹ năng." } else { "Người này chưa tự chấm." } }
+                p { class: "muted small center", if any { "Do {st.name(&p)} tự chấm, chỉ để tham khảo." } else if p == me { "Bạn chưa tự chấm. Mở “Trang trí thẻ” ở trang này để chấm sáu kỹ năng." } else { "Người này chưa tự chấm." } }
             } else {
                 if !any { p { class: "center", "Đánh xong 2 trận là vòng chỉ số bắt đầu hiện." } }
+                else if kind.is_none() { p { class: "muted small center", "Đủ bốn chỉ số là có điểm tổng và danh hiệu lối chơi." } }
                 details {
                     summary { class: "muted small", "Tính thế nào?" }
                     p { class: "muted small", "Lấy từ các trận đã có kết quả, thang 25 đến 99. Ghi điểm: số điểm trung bình mỗi ván. Phòng thủ: ít để đối thủ ghi điểm. Giao cầu: tỉ lệ thắng pha khi đội mình giao (cần trận bấm điểm, từ 20 pha). Bản lĩnh: thắng các ván sát nút, cách 3 điểm trở xuống. Bền bỉ: thắng từ ván hai trở đi. Phong độ: 10 trận gần nhất, trận mới nặng hơn. Đánh đôi thì tính theo cả đội. Dấu – là chưa đủ dữ liệu." }
@@ -296,6 +320,7 @@ pub fn PlayerHero(p: AccountId) -> Element {
     let ph = photo(&backend::banner(&st, &p));
     let card = st.accounts.get(&p).map(|a| a.card.clone()).unwrap_or_default();
     let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
+    let title = persona(&tally(&st, &me, &p).axes()).map(|x| x.0);
     rsx! {
         section { class: "hero {fr}", style: "--me:{ph.accent}",
             div { class: "hero-photo",
@@ -314,6 +339,7 @@ pub fn PlayerHero(p: AccountId) -> Element {
                         div { class: "hero-name", "{name}" }
                         div { class: "tag", "#{tag}"
                             if backend::is_admin(&p) { span { class: "pill gold", Ic { n: "crown" } "Admin" } }
+                            if let Some(t) = title { span { class: "pill title", "{t}" } }
                             if !card.style.is_empty() { span { class: "pill", "{card.style}" } }
                             if !card.hand.is_empty() { span { class: "pill", "{card.hand}" } }
                         }
@@ -329,6 +355,9 @@ pub fn PlayerHero(p: AccountId) -> Element {
                     div { class: "small muted", "{hint}" }
                 }
             }
+            if s.total() == 0 {
+                div { class: "statrow zero", span { if p == me { "Bạn chưa đánh trận {fmt::kind(kind()).to_lowercase()} nào. " } else { "Chưa có trận {fmt::kind(kind()).to_lowercase()} nào. " } "Ai cũng bắt đầu từ {rating::Ruleset::v1().initial} điểm." } }
+            } else {
             div { class: "statrow",
                 div { b { "{s.total()}" } span { "Trận" } }
                 div { b { "{s.rate()}" } span { "Tỉ lệ thắng" } }
@@ -337,6 +366,7 @@ pub fn PlayerHero(p: AccountId) -> Element {
                     span { if s.streak < 0 { "Thua liền" } else { "Thắng liền" } }
                 }
                 div { if s.recent.is_empty() { b { "–" } } else { Form { recent: s.recent.clone() } } span { "Gần đây" } }
+            }
             }
         }
     }
@@ -352,12 +382,14 @@ pub fn MiniCard(p: AccountId) -> Element {
     let (best, label) = if b.rating > a.rating { (b, "Đôi") } else { (a, "Đơn") };
     let ph = photo(&backend::banner(&st, &p));
     let me = backend::identity().map(|i| i.account()).unwrap_or(p);
-    let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
+    let list = st.feed(&me);
+    let fr = crate::fun::frame(crate::fun::full_weeks(&list, &p));
+    let (w, l) = crate::fun::duel(&list, &me, &p).score();
     rsx! {
         button { class: "minicard tilt {fr}", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
             Bg { k: ph.key }
             span { class: "mc-elo", "{best.rating}" small { "{label}" } }
-            span { class: "mc-name", "{st.name(&p)}" }
+            span { class: "mc-name", "{st.name(&p)}" if w + l > 0 { small { "Bạn {w}:{l}" } } }
         }
     }
 }
@@ -440,6 +472,13 @@ mod tests {
         // Trận mới nặng hơn trận cũ.
         let form = |m: Vec<bool>| Tally { matches: m, ..Default::default() }.axes()[5].unwrap();
         assert!(form(vec![false, true]) > form(vec![true, false]));
+    }
+
+    #[test]
+    fn persona_needs_enough_axes() {
+        assert_eq!(persona(&[Some(90), Some(80), Some(70), None, None, None]), None, "ba chỉ số chưa đủ để đặt tên");
+        assert_eq!(persona(&[Some(60), Some(92), Some(92), None, Some(40), None]), Some((TITLES[1], 1, Some(4))));
+        assert_eq!(persona(&[Some(40); 6]), Some(("Đang tìm lối chơi", 0, None)), "đều nhau thì không chê trục nào");
     }
 
     #[test]

@@ -73,13 +73,148 @@ pub fn rival(st: &State, me: &AccountId) -> Option<(AccountId, Duel)> {
         })
 }
 
-/// Ô kình địch ở sảnh.
+// ───────────────────────── Số liệu nhóm ─────────────────────────
+
+/// Một cặp đánh đôi chung đội.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pair {
+    pub who: [AccountId; 2],
+    pub wins: usize,
+    pub total: usize,
+}
+
+/// Các cặp trong `people` đã chung đội từ 2 trận, tỉ lệ thắng cao trước, bằng nhau thì cặp đánh nhiều hơn.
+pub fn pairs(list: &[&Match], people: &[AccountId]) -> Vec<Pair> {
+    let mut v: Vec<Pair> = Vec::new();
+    for m in list {
+        let Some(t) = &m.teams else { continue };
+        for team in [&t.a, &t.b] {
+            let &[x, y] = &team[..] else { continue };
+            let Some(win) = won(m, &x) else { continue };
+            if !people.contains(&x) || !people.contains(&y) {
+                continue;
+            }
+            let who = if x < y { [x, y] } else { [y, x] };
+            let i = v.iter().position(|p| p.who == who).unwrap_or_else(|| { v.push(Pair { who, wins: 0, total: 0 }); v.len() - 1 });
+            v[i].total += 1;
+            v[i].wins += usize::from(win);
+        }
+    }
+    v.retain(|p| p.total >= 2);
+    v.sort_by(|a, b| (b.wins * a.total).cmp(&(a.wins * b.total)).then(b.total.cmp(&a.total)).then(a.who.cmp(&b.who)));
+    v
+}
+
+/// ELO (đơn + đôi) được mất từ mốc `since` (ms).
+pub fn gained(list: &[&Match], who: &AccountId, since: u64) -> i32 {
+    list.iter().filter(|m| m.created_ms >= since).filter_map(|m| m.elo.get(who)).map(|l| l.delta).sum()
+}
+
+/// Bảng xếp hạng: người đã đánh trận xếp hạng loại này, và người chưa đánh trận nào.
+/// Điểm khởi đầu không phải thành tích nên người chưa đánh không được chiếm chỗ.
+pub fn ladder(st: &State, me: &AccountId, kind: Kind) -> (Vec<(AccountId, i32, u32)>, Vec<AccountId>) {
+    let (on, off): (Vec<_>, Vec<_>) = st.leaderboard(me, kind, &rating::Ruleset::v1()).into_iter().partition(|x| x.2 > 0);
+    (on, off.into_iter().map(|x| x.0).collect())
+}
+
+/// Mục tiêu kế tiếp trên bảng xếp hạng.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chase {
+    pub place: usize,
+    /// Người ngay trên mình; đang đứng đầu thì là người thứ hai.
+    pub other: AccountId,
+    pub gap: i32,
+    /// Đánh đơn thắng thẳng người đó một trận: (mình được, họ mất).
+    pub win: (i32, i32),
+}
+
+impl Chase {
+    /// Một trận thắng đã đủ vượt chưa.
+    pub fn enough(&self) -> bool {
+        self.win.0 - self.win.1 > self.gap
+    }
+}
+
+pub fn chase(board: &[(AccountId, i32, u32)], me: &AccountId) -> Option<Chase> {
+    let i = board.iter().position(|x| x.0 == *me)?;
+    let o = board.get(if i == 0 { 1 } else { i - 1 })?;
+    let e = |x: &(AccountId, i32, u32)| rating::Entry { rating: x.1, games: x.2 };
+    let (a, b) = rating::settle(&rating::Ruleset::v1(), &[e(&board[i])], &[e(o)], true);
+    Some(Chase { place: i + 1, other: o.0, gap: (board[i].1 - o.1).abs(), win: (a[0].delta, b[0].delta) })
+}
+
+// ───────────────────────── Dự đoán, xếp cặp ─────────────────────────
+
+/// Các cách chia đội. Người đầu luôn ở đội A, cùng thứ tự với màn Xếp đội.
+pub fn splits(p: &[AccountId]) -> Vec<(Vec<AccountId>, Vec<AccountId>)> {
+    match *p {
+        [a, b] => vec![(vec![a], vec![b])],
+        [a, b, c, d] => vec![(vec![a, b], vec![c, d]), (vec![a, c], vec![b, d]), (vec![a, d], vec![b, c])],
+        _ => vec![],
+    }
+}
+
+/// Cơ hội thắng của đội A theo ELO (%), cùng công thức với màn đối đầu (`game::odds`), và điểm
+/// (được khi thắng, mất khi thua) của người đầu đội A.
+pub fn chance(st: &State, kind: Kind, a: &[AccountId], b: &[AccountId]) -> (i32, (i32, i32)) {
+    let rules = rating::Ruleset::v1();
+    let e = |v: &[AccountId]| v.iter().map(|p| { let h = st.head(p, kind, &rules); rating::Entry { rating: h.rating, games: h.games } }).collect::<Vec<_>>();
+    let (ea, eb) = (e(a), e(b));
+    let avg = |v: &[rating::Entry]| v.iter().map(|x| x.rating).sum::<i32>().div_euclid(v.len().max(1) as i32);
+    let d = |win| rating::settle(&rules, &ea, &eb, win).0[0].delta;
+    ((rating::expected_bp(avg(&ea), avg(&eb)) + 50) / 100, (d(true), d(false)))
+}
+
+/// Cách chia cân nhất trong `splits`.
+pub fn fairest(st: &State, kind: Kind, p: &[AccountId]) -> usize {
+    let off: Vec<i32> = splits(p).iter().map(|(a, b)| (chance(st, kind, a, b).0 - 50).abs()).collect();
+    (0..off.len()).min_by_key(|i| off[*i]).unwrap_or(0)
+}
+
+/// Chọn giúp `need` người trong `pool` để cùng `seated` thành kèo cân nhất. Bằng nhau thì ưu tiên người ít trận.
+pub fn suggest(st: &State, kind: Kind, seated: &[AccountId], pool: &[AccountId], need: usize) -> Option<Vec<AccountId>> {
+    let rules = rating::Ruleset::v1();
+    let mut pool: Vec<(u32, AccountId)> = pool.iter().map(|p| (st.head(p, kind, &rules).games, *p)).collect();
+    pool.sort();
+    pool.truncate(14); // 14 chọn 4 = 1001 nhóm, đủ nhẹ để tính ngay khi vẽ
+    if need == 0 || pool.len() < need {
+        return None;
+    }
+    let mut best: Option<((i32, u32), Vec<AccountId>)> = None;
+    for mask in (0u32..1 << pool.len()).filter(|m| m.count_ones() as usize == need) {
+        let pick: Vec<_> = (0..pool.len()).filter(|i| mask >> i & 1 == 1).map(|i| pool[i]).collect();
+        let who: Vec<AccountId> = pick.iter().map(|x| x.1).collect();
+        let all = [seated, &who[..]].concat();
+        let Some(off) = splits(&all).iter().map(|(a, b)| (chance(st, kind, a, b).0 - 50).abs()).min() else { continue };
+        let score = (off, pick.iter().map(|x| x.0).sum());
+        if best.as_ref().is_none_or(|b| score < b.0) {
+            best = Some((score, who));
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// Ô kình địch ở sảnh. Chưa có thì cho biết còn thiếu mấy trận và ai đang gần nhất.
 #[component]
 pub fn RivalTile() -> Element {
     let c = ctx();
     let st = (c.st)();
     let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
-    let Some((p, d)) = rival(&st, &me) else { return rsx! {} };
+    let Some((p, d)) = rival(&st, &me) else {
+        let list = st.feed(&me);
+        let near = st.friends_of(&me).into_iter().map(|p| (duel(&list, &me, &p).against.len(), p)).max().filter(|x| x.0 > 0);
+        return rsx! {
+            div { class: "rival none",
+                span { class: "half", Bg { k: backend::banner(&st, &me) } }
+                span { class: "half blank", "?" }
+                span { class: "rv-top", Ic { n: "fire" } "Kình địch" }
+                span { class: "rv-wait",
+                    if let Some((n, p)) = near { b { "{st.name(&p)}, {n}/3 trận" } "Gặp đủ 3 trận là thành kình địch" }
+                    else { b { "Còn ẩn danh" } "Gặp cùng một người 3 trận là lộ diện" }
+                }
+            }
+        };
+    };
     let (w, l) = d.score();
     let word = match w.cmp(&l) {
         std::cmp::Ordering::Greater => "Bạn đang dẫn",
@@ -120,6 +255,155 @@ pub fn DuelCard(p: AccountId) -> Element {
                 div { class: "oddsbar", i { style: "width:{pct}%" } }
             }
             if !d.together.is_empty() { p { class: "small", "Đánh cặp cùng nhau: thắng {pair} trong {d.together.len()} trận." } }
+        }
+    }
+}
+
+/// Trang Bạn bè: mình gặp từng người ra sao, cặp ăn ý nhất, ai đang nóng.
+#[component]
+pub fn GroupBoard() -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
+    let list = st.feed(&me);
+    let mut people = st.friends_of(&me);
+    if people.is_empty() {
+        return rsx! {};
+    }
+    let mut duels: Vec<(AccountId, Duel)> = people.iter().map(|p| (*p, duel(&list, &me, p))).collect();
+    duels.sort_by_key(|(_, d)| std::cmp::Reverse((d.against.len(), d.together.len())));
+    let most = duels.iter().map(|(_, d)| { let s = d.score(); s.0.max(s.1) }).max().unwrap_or(0).max(1);
+    let met = duels.iter().any(|x| !x.1.against.is_empty());
+    people.push(me);
+    // "Ăn ý" thì ít nhất phải thắng một nửa.
+    let duo = pairs(&list, &people).into_iter().next().filter(|d| d.wins * 2 >= d.total);
+    let runs: Vec<(i32, AccountId)> = people.iter().map(|p| (stats(&st, &me, p, None).streak, *p)).collect();
+    let hot = runs.iter().max().copied().filter(|x| x.0 >= 2);
+    let cold = runs.iter().min().copied().filter(|x| x.0 <= -2);
+    let since = backend::now_ms().saturating_sub(7 * 86_400_000);
+    rsx! {
+        div { class: "crew",
+            section { class: "card h2h",
+                div { class: "h2h-head", h3 { "Bạn gặp từng người" } if met { span { class: "k-w", "Bạn thắng" } span { class: "k-l", "Họ thắng" } } }
+                if !met { p { class: "muted small", "Bạn chưa đấu với ai trong nhóm. Trận đầu tiên sẽ mở bảng này." } }
+                for (p, d) in duels {
+                    {
+                        let (w, l) = d.score();
+                        let pair = d.together.iter().filter(|x| **x).count();
+                        rsx! {
+                            button { key: "{p}", class: "h2h-row", onclick: move |_| c.go(Screen::Player(p)),
+                                crate::game::Who { p, size: 40 }
+                                span { class: "h2h-name", b { "{st.name(&p)}" }
+                                    small { if d.together.is_empty() { "Chưa đánh cặp" } else { "Đánh cặp: thắng {pair}/{d.together.len()}" } }
+                                }
+                                if d.against.is_empty() { span { class: "h2h-none", "Chưa gặp nhau" } }
+                                else {
+                                    span { class: "h2h-bar", "aria-label": "Bạn thắng {w}, {st.name(&p)} thắng {l}",
+                                        i { class: "w", span { style: "width:{w * 100 / most}%" } } b { "{w}" } b { "{l}" } i { class: "l", span { style: "width:{l * 100 / most}%" } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            section { class: "pairup",
+                if let Some(d) = duo {
+                    div { class: "duo-ph", for p in d.who { span { key: "{p}", Bg { k: backend::banner(&st, &p) } } } }
+                    div { class: "duo-t",
+                        small { Ic { n: "handshake" } "Cặp ăn ý nhất" }
+                        b { "{fmt::names(&st, &d.who)}" }
+                        span { "Thắng {d.wins} trong {d.total} trận đánh cặp" }
+                    }
+                } else {
+                    div { class: "duo-t",
+                        small { Ic { n: "handshake" } "Cặp ăn ý nhất" }
+                        b { "Chưa có cặp nào" }
+                        span { "Hai người cần chung đội từ 2 trận đôi và thắng ít nhất một nửa." }
+                    }
+                }
+            }
+            section { class: "heat",
+                if let Some((n, p)) = hot {
+                    button { class: "hot", onclick: move |_| c.go(Screen::Player(p)),
+                        span { class: "heat-n", Ic { n: "fire" } "{n}" }
+                        span { small { "Đang nóng" } b { "{st.name(&p)}" } span { "Thắng liền {n} trận, {signed(gained(&list, &p, since))} ELO trong 7 ngày" } }
+                    }
+                } else {
+                    div { class: "hot", span { class: "heat-n", Ic { n: "fire" } } span { small { "Đang nóng" } b { "Chưa có ai" } span { "Thắng liền 2 trận là lên đây." } } }
+                }
+                if let Some((n, p)) = cold {
+                    button { class: "cold", onclick: move |_| c.go(Screen::Player(p)),
+                        span { class: "heat-n", "{-n}" }
+                        span { small { "Cần một trận gỡ" } b { "{st.name(&p)}" } span { "Đang thua liền {-n} trận" } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Mục tiêu kế tiếp của mình trên bảng xếp hạng.
+#[component]
+pub fn ChaseCard(kind: Kind) -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
+    let (board, _) = ladder(&st, &me, kind);
+    let name = fmt::kind(kind).to_lowercase();
+    let Some(x) = chase(&board, &me) else {
+        let alone = !board.is_empty() && board[0].0 == me;
+        return rsx! {
+            div { class: "chase",
+                small { Ic { n: "star" } "Mục tiêu của bạn" }
+                b { if alone { "Đang chờ đối thủ" } else { "Vào bảng xếp hạng" } }
+                p { if alone { "Bạn là người duy nhất đã đánh {name}." } else { "Đánh một trận {name} có xếp hạng là bạn có tên trên bảng." } }
+                button { onclick: move |_| c.go(Screen::NewMatch), Ic { n: "play" } "Vào trận" }
+            }
+        };
+    };
+    let who = st.name(&x.other);
+    let o = x.other;
+    rsx! {
+        div { class: "chase",
+            Bg { k: backend::banner(&st, &o) }
+            small { Ic { n: "star" } if x.place == 1 { "Bạn đang giữ ngôi đầu" } else { "Mục tiêu của bạn" } }
+            b { if x.place == 1 { "Hơn {who} {x.gap} điểm" } else if x.gap == 0 { "Bằng điểm {who}" } else { "Vượt {who}: {x.gap} điểm" } }
+            if kind == Kind::Singles {
+                p {
+                    "Thắng {who} một trận: bạn {signed(x.win.0)}, {who} {signed(x.win.1)}. "
+                    if x.place > 1 { if x.enough() { "Đủ để vượt lên hạng {x.place - 1}." } else { "Sau trận đó còn cách {x.gap - x.win.0 + x.win.1} điểm." } }
+                }
+                button { onclick: move |_| crate::ui_social::challenge(c, o), Ic { n: "play" } "Đấu với {who}" }
+            } else {
+                p { if x.place == 1 { "Giữ phong độ ở các trận đôi tiếp theo." } else { "Thắng trận đôi có xếp hạng để rút ngắn khoảng cách." } }
+                button { onclick: move |_| c.go(Screen::NewMatch), Ic { n: "play" } "Vào trận" }
+            }
+        }
+    }
+}
+
+/// Ba khung thẻ và điều kiện mở, trên chính ảnh nền của mình.
+#[component]
+pub fn FrameShelf() -> Element {
+    let st = (ctx().st)();
+    let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
+    let weeks = full_weeks(&st.feed(&me), &me);
+    let bg = backend::banner(&st, &me);
+    let now = frame(weeks);
+    rsx! {
+        div { class: "frames",
+            for (name, need) in [("Cơ bản", 0), ("Vàng", 1), ("Hoàng gia", 4)] {
+                {
+                    let f = frame(need);
+                    rsx! {
+                        div { key: "{name}", class: if weeks >= need { "frame open" } else { "frame" }, class: if f == now { "now" },
+                            span { class: "minicard {f}", Bg { k: bg.clone() } if weeks < need { Ic { n: "lock" } } }
+                            span { b { "Khung {name}" } small { if f == now { "Đang dùng" } else if weeks >= need { "Đã mở" } else { "{weeks}/{need} tuần đủ nhiệm vụ" } } }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -277,17 +561,19 @@ pub fn SeasonBoard(kind: Kind) -> Element {
     let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
     let (y, m) = month(backend::now_ms());
     let now = season(&st, &me, kind, (y, m));
+    let most = now.iter().map(|x| x.1.abs()).max().unwrap_or(0).max(1);
     let last = season(&st, &me, kind, if m == 1 { (y - 1, 12) } else { (y, m - 1) });
     let champ = last.first().filter(|x| x.1 > 0).map(|x| x.0);
     rsx! {
         h2 { "Mùa tháng {m}" }
-        div { class: "card",
+        div { class: "card seasons",
             if now.is_empty() { p { class: "muted small", "Chưa có trận xếp hạng nào trong tháng này. Ai mở màn trước?" } }
             for (i, (p, d, n)) in now.into_iter().take(5).enumerate() {
-                div { key: "{p}", class: "elorow click", onclick: move |_| c.go(Screen::Player(p)),
+                button { key: "{p}", class: "season", onclick: move |_| c.go(Screen::Player(p)),
                     span { class: "rank", "{i + 1}" }
-                    crate::game::Who { p, size: 38 }
-                    div { class: "grow", div { class: "nm", "{st.name(&p)}" } div { class: "muted small", "{n} trận" } }
+                    span { class: "grow", span { class: "nm", "{st.name(&p)}" small { "{n} trận" } }
+                        span { class: "swing", i { class: if d >= 0 { "up" } else { "down" }, style: "width:{d.abs() * 50 / most}%" } }
+                    }
                     span { class: if d >= 0 { "elo-up" } else { "elo-down" }, {signed(d)} }
                 }
             }
@@ -579,6 +865,73 @@ mod tests {
         let mut open = game(4, &[1], &[2], &[(21, 9), (21, 9)]);
         open.phase = Phase::Playing;
         assert!(duel(&[&open], &id(1), &id(2)).against.is_empty(), "chưa có kết quả thì chưa tính");
+    }
+
+    #[test]
+    fn pairs_need_two_games_and_rank_by_rate() {
+        let win = [(21, 9), (21, 9)];
+        let ms = [
+            game(1, &[1, 2], &[3, 4], &win), game(2, &[2, 1], &[3, 4], &win), game(3, &[3, 4], &[1, 2], &win),
+            game(4, &[1, 3], &[2, 4], &win), game(5, &[5, 6], &[1, 2], &win), game(6, &[5, 6], &[1, 2], &win), game(7, &[1], &[2], &win),
+        ];
+        let list: Vec<&Match> = ms.iter().collect();
+        let v = pairs(&list, &[id(1), id(2), id(3), id(4)]);
+        // 1&2 đánh 5 trận thắng 2; 3&4 đánh 3 thắng 1; 1&3 mới một trận; 5&6 không trong nhóm.
+        assert_eq!(v.iter().map(|p| (p.who, p.wins, p.total)).collect::<Vec<_>>(), vec![([id(1), id(2)], 2, 5), ([id(3), id(4)], 1, 3)]);
+        assert!(pairs(&[], &[id(1)]).is_empty());
+    }
+
+    #[test]
+    fn chase_points_at_the_next_rung() {
+        let b = [(id(1), 1260, 12), (id(2), 1250, 12), (id(3), 1100, 12)];
+        assert_eq!(chase(&b, &id(9)), None);
+        assert_eq!(chase(&b[..1], &id(1)), None, "một mình trên bảng thì chưa có ai để đuổi");
+        let top = chase(&b, &id(1)).unwrap();
+        assert_eq!((top.place, top.other, top.gap), (1, id(2), 10));
+        let two = chase(&b, &id(2)).unwrap();
+        assert!(two.place == 2 && two.other == id(1) && two.gap == 10 && two.enough());
+        let far = chase(&b, &id(3)).unwrap();
+        assert!(far.gap == 150 && !far.enough() && far.win.0 > 0 && far.win.1 < 0);
+    }
+
+    /// Sổ ELO giả: người `n` có điểm `r` sau `g` trận.
+    fn rated(v: &[(u8, i32, u32)]) -> State {
+        let mut st = State::default();
+        for (n, r, g) in v {
+            let l = badminton_core::state::Link { match_id: "x".into(), before: *r, after: *r, delta: 0, games_after: *g };
+            for k in [Kind::Singles, Kind::Doubles] { st.ledgers.insert((id(*n), k.into()), vec![l.clone()]); }
+        }
+        st
+    }
+
+    #[test]
+    fn suggestions_are_the_most_even() {
+        let st = rated(&[(1, 1500, 20), (2, 1300, 20), (3, 1480, 20), (4, 1310, 20), (5, 1000, 20)]);
+        let four = [id(1), id(2), id(3), id(4)];
+        // 1500+1300 gặp 1480+1310 là cân nhất.
+        let k = fairest(&st, Kind::Doubles, &four);
+        let all = splits(&four);
+        assert_eq!(all[k], (vec![id(1), id(2)], vec![id(3), id(4)]));
+        // Cùng con số với màn đối đầu.
+        let mut m = game(1, &[1, 3], &[2, 4], &[]);
+        m.kind = Kind::Doubles;
+        assert_eq!(crate::game::odds(&st, &m), Some(chance(&st, Kind::Doubles, &[id(1), id(3)], &[id(2), id(4)]).0));
+        let pool = [id(2), id(3), id(4), id(5)];
+        assert_eq!(suggest(&st, Kind::Singles, &[id(1)], &pool, 1), Some(vec![id(3)]));
+        let mut s = suggest(&st, Kind::Doubles, &[id(1)], &pool, 3).unwrap();
+        s.sort();
+        assert_eq!(s, vec![id(2), id(3), id(4)]);
+        assert_eq!(suggest(&st, Kind::Doubles, &[id(1)], &pool[..2], 3), None);
+        assert_eq!(suggest(&st, Kind::Singles, &[id(1), id(2)], &pool, 0), None);
+        let (_, (up, down)) = chance(&st, Kind::Singles, &[id(1)], &[id(3)]);
+        assert!(up > 0 && down < 0);
+    }
+
+    #[test]
+    fn gained_only_counts_after_the_mark() {
+        let mut a = game(100, &[1], &[2], &[(21, 9), (21, 9)]);
+        a.elo.insert(id(1), badminton_core::state::Link { match_id: a.id.clone(), before: 1200, after: 1220, delta: 20, games_after: 1 });
+        assert_eq!((gained(&[&a], &id(1), 50), gained(&[&a], &id(1), 101), gained(&[&a], &id(2), 0)), (20, 0, 0));
     }
 
     #[test]
