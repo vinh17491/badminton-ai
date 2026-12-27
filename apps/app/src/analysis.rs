@@ -212,7 +212,7 @@ fn run(cli: &Path, mid: &str, video: &Path, dir: &Path, gpu: bool, doubles: bool
             cmd.arg("--gpu");
         }
         watch(cmd, &mut |p| {
-            let f = p.map_or(0.0, |p| p.0);
+            let f = p.as_ref().map_or(0.0, |p| p.0);
             if PAUSE.load(Relaxed) {
                 return Err("Đã tạm dừng. Bấm phân tích để chạy tiếp từ chỗ dừng.");
             }
