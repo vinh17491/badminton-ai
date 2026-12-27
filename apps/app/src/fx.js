@@ -18,23 +18,45 @@
   const scan = (n) => { if (n.nodeType === 1) { if (n.dataset.n) count(n); n.querySelectorAll("[data-n]").forEach(count); } };
   new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach(scan))).observe(document.body, { childList: true, subtree: true });
   scan(document.body);
-  // Máy yếu: đo tốc độ vẽ vài lần sau khi mở, chậm hẳn thì chuyển sang chế độ nhẹ và nhớ lại.
+  // Hiệu ứng lặp nằm ngoài màn hình thì dừng.
+  const eye = window.IntersectionObserver && new IntersectionObserver((l) => l.forEach((x) => x.target.toggleAttribute("data-off", !x.isIntersecting)));
+  // Khối bấm được mà không phải nút: cho bàn phím và máy đọc màn hình dùng như nút.
+  const dress = (n) => {
+    if (n.nodeType !== 1) return;
+    const all = (q, f) => { if (n.matches(q)) f(n); n.querySelectorAll(q).forEach(f); };
+    all(".ledboard, .hero-photo, .tile.play, button.cta, button.big", (e) => eye?.observe(e));
+    all("div.click, .gallery .ph", (e) => { if (!e.hasAttribute("tabindex")) { e.tabIndex = 0; e.setAttribute("role", "button"); } });
+  };
+  new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach(dress))).observe(document.body, { childList: true, subtree: true });
+  dress(document.body);
+  document.addEventListener("keydown", (ev) => {
+    const e = ev.target, go = ev.key === "Enter" || ev.key === " ";
+    if (go && e.matches('div[role="button"]')) { ev.preventDefault(); e.click(); }
+    // Enter trong ô nhập một dòng: bấm luôn nút chính của ô đó (đăng nhập, gửi bình luận).
+    if (ev.key === "Enter" && !ev.isComposing && e.matches("input:not([type=checkbox], [type=file], [type=range])")) e.closest(".signin, .row")?.querySelector("button.primary:not(:disabled)")?.click();
+  });
+  // Máy yếu: đo tốc độ vẽ, chậm hẳn thì chuyển sang chế độ nhẹ và nhớ 3 ngày.
+  // Lấy khoảng cách khung hình ở giữa (trung vị): máy khựng vài nhịp vì đang nạp dữ liệu thì con số này không đổi,
+  // chỉ khi khung nào cũng chậm nó mới cao. Phải chậm ba lần liền, bắt đầu đo khi app đã mở xong được một lúc.
   const root = document.documentElement;
   const mem = (v) => { try { return v ? localStorage.setItem("bmLite", v) : localStorage.getItem("bmLite"); } catch { return 0; } };
   if (Date.now() - mem() < 3 * 864e5) root.classList.add("lite");
   const probe = (left, slow) => setTimeout(() => {
     if (document.hidden || still()) return probe(left, slow);
-    let n = 0, t0 = performance.now();
+    const gaps = [], t0 = performance.now();
+    let last = 0;
     const f = (t) => {
-      n++;
-      if (t - t0 < 1500) return requestAnimationFrame(f);
-      slow += n / 1.5 < 26;
-      if (left > 1) return probe(left - 1, slow);
-      if (slow >= 2) { root.classList.add("lite"); mem(Date.now()); }
+      if (document.hidden) return probe(left, slow);
+      if (last) gaps.push(t - last);
+      last = t;
+      if (performance.now() - t0 < 1500) return requestAnimationFrame(f);
+      slow = (gaps.sort((a, b) => a - b)[gaps.length >> 1] ?? 99) > 38 ? slow + 1 : 0; // 38 ms = 26 hình/giây
+      if (slow >= 3) { root.classList.add("lite"); mem(Date.now()); }
+      else if (left > 1) probe(left - 1, slow);
     };
     requestAnimationFrame(f);
-  }, 2500);
-  if (!root.classList.contains("lite")) probe(3, 0);
+  }, left === 6 ? 5000 : 2500);
+  if (!root.classList.contains("lite")) probe(6, 0);
   // Thẻ nghiêng theo chuột, chỉ khi có chuột thật.
   if (matchMedia("(hover: hover)").matches) {
     let cur;
