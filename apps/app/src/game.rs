@@ -307,7 +307,7 @@ impl Stats {
     }
 }
 
-/// Người này thắng trận chưa; `None` nếu không chơi hoặc kết quả chưa được mọi người xác nhận.
+/// Người này thắng trận chưa; `None` nếu không chơi hoặc trận chưa có kết quả.
 pub fn won(m: &Match, who: &AccountId) -> Option<bool> {
     if !matches!(m.phase, Phase::Settled | Phase::Confirmed) {
         return None;

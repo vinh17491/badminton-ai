@@ -83,9 +83,6 @@ fn singles_match(
         invited: vec![other.acc()],
         owner_plays: true,
     }));
-    log.push(other.ev(Body::InviteAccepted {
-        match_id: m.clone(),
-    }));
     log.push(owner.ev(Body::TeamsSet {
         match_id: m.clone(),
         team_a: vec![owner.acc()],
@@ -114,20 +111,6 @@ fn singles_match(
         match_id: m,
         result,
     }));
-}
-
-fn confirm(a: &mut Actor, log: &mut Vec<Event>, mid: &str) {
-    let s = State::build(log.iter());
-    let h = s.head(&a.acc(), Kind::Singles, &Ruleset::v1());
-    let body = Body::ResultConfirmed {
-        match_id: mid.into(),
-        result_rev: s.matches[mid].result_rev,
-        based_on: h.last.cloned(),
-        rating: h.rating,
-        games: h.games,
-        ruleset: 1,
-    };
-    log.push(a.ev(body));
 }
 
 #[test]
@@ -198,16 +181,8 @@ fn ranked_singles_full_flow_and_order_independence() {
     let (mut b, lb) = Actor::new("B");
     log.extend(lb);
     befriend(&mut a, &mut b, &mut log);
+    // Chỉ máy chủ trận bấm: B không phải làm gì.
     singles_match(&mut a, &mut b, &mut log, "m1", true);
-    let s = State::build(log.iter());
-    assert_eq!(s.matches["m1"].phase, Phase::WaitingConfirm);
-    confirm(&mut a, &mut log, "m1");
-    assert_eq!(
-        State::build(log.iter()).matches["m1"].phase,
-        Phase::WaitingConfirm,
-        "thiếu xác nhận của B"
-    );
-    confirm(&mut b, &mut log, "m1");
     let s = State::build(log.iter());
     let m = &s.matches["m1"];
     assert_eq!(m.phase, Phase::Settled);
@@ -219,20 +194,6 @@ fn ranked_singles_full_flow_and_order_independence() {
         1200,
         "ELO đôi tách riêng"
     );
-
-    // Kết quả đã khoá: sửa kết quả bị từ chối.
-    let before = s.rejected;
-    log.push(a.ev(Body::ResultRevised {
-        match_id: "m1".into(),
-        rev: 1,
-        result: MatchResult {
-            games: vec![(10, 21), (10, 21)],
-            winner: Team::B,
-            rallies: None,
-        },
-    }));
-    assert_eq!(State::build(log.iter()).rejected, before + 1);
-    log.pop();
 
     // Đảo thứ tự sự kiện → cùng kết quả.
     let mut rev = log.clone();
@@ -289,9 +250,6 @@ fn only_owner_edits_and_invalid_results_rejected() {
         invited: vec![c.acc()],
         owner_plays: true,
     }));
-    log.push(c.ev(Body::InviteAccepted {
-        match_id: "m2".into(),
-    }));
     log.push(a.ev(Body::TeamsSet {
         match_id: "m2".into(),
         team_a: vec![a.acc()],
@@ -314,73 +272,99 @@ fn only_owner_edits_and_invalid_results_rejected() {
     assert!(State::build(log.iter()).matches["m2"].result.is_none());
 }
 
+/// Bấm nhầm thì chủ trận sửa hoặc huỷ được trong 24 giờ; ELO tự tính lại. Sau đó khoá.
 #[test]
-fn dispute_then_revise_then_settle() {
+fn owner_can_fix_for_a_day_then_locked() {
     let (mut a, mut log) = Actor::new("A");
     let (mut b, lb) = Actor::new("B");
     log.extend(lb);
     befriend(&mut a, &mut b, &mut log);
     singles_match(&mut a, &mut b, &mut log, "m1", true);
-    confirm(&mut a, &mut log, "m1");
-    log.push(b.ev(Body::ResultDisputed {
+    singles_match(&mut a, &mut b, &mut log, "m2", true);
+    let fix = |rev| Body::ResultRevised {
         match_id: "m1".into(),
-        result_rev: 0,
-        reason: "sai tỷ số".into(),
-    }));
-    assert_eq!(
-        State::build(log.iter()).matches["m1"].phase,
-        Phase::Disputed
-    );
+        rev,
+        result: MatchResult { games: vec![(10, 21), (10, 21)], winner: Team::B, rallies: None },
+    };
+    let elo = |log: &Vec<Event>, m: &str, who| State::build(log.iter()).matches[m].elo[&who].clone();
+    assert_eq!(elo(&log, "m1", a.acc()).after, 1220);
+
+    // Người không phải chủ trận thì không sửa được.
+    log.push(b.ev(fix(1)));
+    assert_eq!(elo(&log, "m1", a.acc()).after, 1220);
+    log.push(a.ev(fix(1)));
+    assert_eq!(elo(&log, "m1", a.acc()).after, 1180);
+    assert_eq!(elo(&log, "m2", a.acc()).before, 1180, "trận sau tính lại theo kết quả đã sửa");
+
+    // Quá 24 giờ: sửa và huỷ đều bị bỏ qua.
+    a.clock += badminton_core::state::FIX_MS + 1000;
     log.push(a.ev(Body::ResultRevised {
         match_id: "m1".into(),
-        rev: 1,
-        result: MatchResult {
-            games: vec![(21, 10), (19, 21), (21, 19)],
-            winner: Team::A,
-            rallies: None,
-        },
+        rev: 2,
+        result: MatchResult { games: vec![(21, 0), (21, 0)], winner: Team::A, rallies: None },
     }));
+    log.push(a.ev(Body::MatchCancelled { match_id: "m2".into() }));
     let s = State::build(log.iter());
-    assert_eq!(s.matches["m1"].phase, Phase::WaitingConfirm);
-    assert!(
-        s.matches["m1"].confirmations.is_empty(),
-        "sửa kết quả → xác nhận lại từ đầu"
-    );
-    confirm(&mut a, &mut log, "m1");
-    confirm(&mut b, &mut log, "m1");
-    assert_eq!(State::build(log.iter()).matches["m1"].phase, Phase::Settled);
+    assert_eq!(s.matches["m1"].elo[&a.acc()].after, 1180);
+    assert_eq!(s.matches["m2"].phase, Phase::Settled);
 }
 
 #[test]
-fn same_chain_link_cannot_confirm_two_matches() {
+fn cancelled_after_finish_gives_elo_back() {
+    let (mut a, mut log) = Actor::new("A");
+    let (mut b, lb) = Actor::new("B");
+    log.extend(lb);
+    befriend(&mut a, &mut b, &mut log);
+    singles_match(&mut a, &mut b, &mut log, "m1", true);
+    log.push(a.ev(Body::MatchCancelled { match_id: "m1".into() }));
+    let s = State::build(log.iter());
+    assert_eq!(s.matches["m1"].phase, Phase::Cancelled);
+    assert_eq!(s.head(&b.acc(), Kind::Singles, &Ruleset::v1()).games, 0);
+}
+
+/// Hai máy cùng lưu trận của một người khi mất mạng: về đủ dữ liệu thì máy nào cũng ra cùng ELO,
+/// theo giờ lưu trận chứ không theo thứ tự nhận.
+#[test]
+fn offline_matches_merge_in_time_order_on_every_device() {
     let (mut a, mut log) = Actor::new("A");
     let (mut b, lb) = Actor::new("B");
     let (mut c, lc) = Actor::new("C");
     log.extend(lb);
     log.extend(lc);
     befriend(&mut a, &mut b, &mut log);
-    befriend(&mut a, &mut c, &mut log);
-    singles_match(&mut a, &mut b, &mut log, "m1", true);
-    singles_match(&mut a, &mut c, &mut log, "m2", true);
-    // A xác nhận cả hai trận khi chuỗi còn trống (ví dụ hai máy offline).
-    confirm(&mut a, &mut log, "m1");
-    confirm(&mut a, &mut log, "m2");
-    confirm(&mut b, &mut log, "m1");
-    confirm(&mut c, &mut log, "m2");
+    befriend(&mut c, &mut b, &mut log);
+    let (mut l1, mut l2) = (Vec::new(), Vec::new());
+    a.clock = 50_000;
+    singles_match(&mut a, &mut b, &mut l1, "z-truoc", true);
+    c.clock = 90_000;
+    singles_match(&mut c, &mut b, &mut l2, "a-sau", false);
+    let x = State::build(log.iter().chain(&l1).chain(&l2));
+    let y = State::build(l2.iter().chain(&log).chain(&l1));
+    let led = x.ledger(&b.acc(), Kind::Singles);
+    assert_eq!(led.iter().map(|l| l.match_id.as_str()).collect::<Vec<_>>(), ["z-truoc", "a-sau"]);
+    assert_eq!((led[0].after, led[1].before), (1180, 1180));
+    for p in [a.acc(), b.acc(), c.acc()] {
+        assert_eq!(x.ledger(&p, Kind::Singles), y.ledger(&p, Kind::Singles));
+    }
+}
+
+/// Chỉ bạn bè mới ghi được tên mình vào trận; trận cũ với người đã huỷ kết bạn vẫn giữ.
+#[test]
+fn only_friends_may_enlist() {
+    let (mut a, mut log) = Actor::new("A");
+    let (mut b, lb) = Actor::new("B");
+    let (x, lx) = Actor::new("X");
+    log.extend(lb);
+    log.extend(lx);
+    befriend(&mut a, &mut b, &mut log);
     let s = State::build(log.iter());
-    assert_eq!(
-        s.matches["m1"].phase,
-        Phase::Settled,
-        "id nhỏ hơn tính trước"
-    );
-    assert_eq!(s.matches["m2"].phase, Phase::WaitingConfirm);
-    assert!(s.matches["m2"].stale.contains(&a.acc()));
-    // A xác nhận lại dựa trên đầu chuỗi mới.
-    confirm(&mut a, &mut log, "m2");
+    assert!(s.may_enlist(&a.acc(), &b.acc(), 9_000));
+    assert!(!s.may_enlist(&x.acc(), &b.acc(), 9_000));
+    b.clock = 5_000;
+    log.push(b.ev(Body::Unfriended { other: a.acc() }));
     let s = State::build(log.iter());
-    assert_eq!(s.matches["m2"].phase, Phase::Settled);
-    assert_eq!(s.ledger(&a.acc(), Kind::Singles).len(), 2);
-    assert_eq!(s.ledger(&a.acc(), Kind::Singles)[1].before, 1220);
+    assert!(s.may_enlist(&a.acc(), &b.acc(), 4_000));
+    assert!(!s.may_enlist(&a.acc(), &b.acc(), 9_000));
 }
 
 #[test]
@@ -422,11 +406,6 @@ fn friendly_doubles_with_referee_owner() {
         invited: ids.clone(),
         owner_plays: false,
     }));
-    for p in ps.iter_mut() {
-        log.push(p.ev(Body::InviteAccepted {
-            match_id: "d1".into(),
-        }));
-    }
     log.push(r.ev(Body::TeamsSet {
         match_id: "d1".into(),
         team_a: ids[..2].to_vec(),
@@ -446,20 +425,6 @@ fn friendly_doubles_with_referee_owner() {
             rallies: None,
         },
     }));
-    for p in ps.iter_mut() {
-        let s = State::build(log.iter());
-        let h = s.head(&p.acc(), Kind::Doubles, &Ruleset::v1());
-        let b = Body::ResultConfirmed {
-            match_id: "d1".into(),
-            result_rev: 0,
-            based_on: h.last.cloned(),
-            rating: h.rating,
-            games: h.games,
-            ruleset: 1,
-        };
-        log.push(p.ev(b));
-    }
-    // Trọng tài không chơi thì không cần (và không được) xác nhận.
     let s = State::build(log.iter());
     let m = &s.matches["d1"];
     assert_eq!(m.phase, Phase::Confirmed);
@@ -479,7 +444,7 @@ fn ranked_doubles_team_average() {
         others.push(p);
     }
     let ids: Vec<_> = std::iter::once(p1.acc()).chain(others.iter().map(|p| p.acc())).collect();
-    let play = |mid: &str, team_a_wins: bool, p1: &mut Actor, others: &mut Vec<Actor>, log: &mut Vec<Event>| {
+    let play = |mid: &str, team_a_wins: bool, p1: &mut Actor, log: &mut Vec<Event>| {
         log.push(p1.ev(Body::MatchCreated {
             match_id: mid.into(),
             kind: Kind::Doubles,
@@ -489,9 +454,6 @@ fn ranked_doubles_team_average() {
             invited: ids[1..].to_vec(),
             owner_plays: true,
         }));
-        for p in others.iter_mut() {
-            log.push(p.ev(Body::InviteAccepted { match_id: mid.into() }));
-        }
         log.push(p1.ev(Body::TeamsSet {
             match_id: mid.into(),
             team_a: vec![ids[0], ids[1]],
@@ -504,28 +466,15 @@ fn ranked_doubles_team_average() {
         let (games, winner) =
             if team_a_wins { (vec![(21, 15), (21, 17)], Team::A) } else { (vec![(15, 21), (17, 21)], Team::B) };
         log.push(p1.ev(Body::MatchFinished { match_id: mid.into(), result: MatchResult { games, winner, rallies: None } }));
-        for a in std::iter::once(&mut *p1).chain(others.iter_mut()) {
-            let s = State::build(log.iter());
-            let h = s.head(&a.acc(), Kind::Doubles, &Ruleset::v1());
-            let b = Body::ResultConfirmed {
-                match_id: mid.into(),
-                result_rev: s.matches[mid].result_rev,
-                based_on: h.last.cloned(),
-                rating: h.rating,
-                games: h.games,
-                ruleset: 1,
-            };
-            log.push(a.ev(b));
-        }
     };
-    play("dd1", true, &mut p1, &mut others, &mut log);
+    play("dd1", true, &mut p1, &mut log);
     let s = State::build(log.iter());
     assert_eq!(s.matches["dd1"].phase, Phase::Settled);
     let d: Vec<i32> = ids.iter().map(|i| s.matches["dd1"].elo[i].delta).collect();
     assert_eq!(d, vec![20, 20, -20, -20]);
 
     // Trận 2: đội A (TB 1220) thua đội B (TB 1180) → khớp rating::settle.
-    play("dd2", false, &mut p1, &mut others, &mut log);
+    play("dd2", false, &mut p1, &mut log);
     let s = State::build(log.iter());
     let m = &s.matches["dd2"];
     assert_eq!(m.phase, Phase::Settled);

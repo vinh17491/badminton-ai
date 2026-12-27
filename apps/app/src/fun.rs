@@ -1,5 +1,5 @@
 //! Phần "sống động" (D22): kình địch, nhiệm vụ tuần, mùa tháng, lên hạng, thẻ khoe, âm thanh.
-//! Tất cả suy ra từ các trận đã xác nhận có sẵn trên máy; không thêm sự kiện, không đụng tới ELO.
+//! Tất cả suy ra từ các trận đã có kết quả có sẵn trên máy; không thêm sự kiện, không đụng tới ELO.
 
 use crate::card::{Bg, REAL_AXES, SELF_AXES, overall, photo, tally};
 use crate::game::{Form, Ic, TIERS, TierBadge, stats, tier_ix, won};
@@ -501,12 +501,12 @@ mod tests {
         let wins = games.iter().filter(|g| g.0 > g.1).count() * 2 > games.len();
         Match {
             id: format!("{ms}{a:?}{b:?}"), owner: id(a[0]), created_ms: ms, kind, ranked: true, mode: Mode::Referee, format: Format::bwf(kind),
-            invited: vec![], owner_plays: true, accepted: Default::default(), declined: Default::default(),
+            invited: vec![], owner_plays: true,
             teams: Some(Teams { a: v(a), b: v(b), first_server: Team::A, server_player: 0, receiver_player: 0 }),
             started: true, cancelled: false,
             result: Some(MatchResult { games: games.to_vec(), winner: if wins { Team::A } else { Team::B }, rallies: None }),
-            result_rev: 1, confirmations: Default::default(), disputes: Default::default(), video: None, analysis: None, photos: vec![],
-            note: String::new(), reactions: Default::default(), comments: vec![], elo: Default::default(), stale: Default::default(), phase: Phase::Settled,
+            result_rev: 1, finished_ms: 0, disputes: Default::default(), video: None, analysis: None, photos: vec![],
+            note: String::new(), reactions: Default::default(), comments: vec![], elo: Default::default(), phase: Phase::Settled,
         }
     }
 
@@ -529,8 +529,8 @@ mod tests {
         assert_eq!(duel(&list, &id(2), &id(1)).score(), (1, 1));
         assert_eq!(duel(&list, &id(1), &id(9)), Duel::default());
         let mut open = game(4, &[1], &[2], &[(21, 9), (21, 9)]);
-        open.phase = Phase::WaitingConfirm;
-        assert!(duel(&[&open], &id(1), &id(2)).against.is_empty(), "chưa xác nhận thì chưa tính");
+        open.phase = Phase::Playing;
+        assert!(duel(&[&open], &id(1), &id(2)).against.is_empty(), "chưa có kết quả thì chưa tính");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Badminton AI
 
-App cầu lông kiểu game, **không server**: tài khoản `Tên#TAG`, kết bạn, tạo trận, bấm điểm theo luật BWF, ELO đơn/đôi, bảng tin với cảm xúc + bình luận, đồng bộ giữa các máy cùng WiFi. Phân tích di chuyển từ video chạy trên máy của bạn, chỉ khi bạn bấm. Viết bằng Rust (Dioxus + ONNX Runtime).
+App cầu lông kiểu game, **không server**: tài khoản `Tên#TAG`, kết bạn, tạo trận, bấm điểm theo luật BWF, ELO đơn/đôi, bảng tin với cảm xúc + bình luận, tự đồng bộ đã mã hoá qua trạm công cộng miễn phí hoặc nối thẳng cùng WiFi. Phân tích di chuyển từ video chạy trên máy của bạn, chỉ khi bạn bấm. Viết bằng Rust (Dioxus + ONNX Runtime).
 
 Thiết kế: [docs/LOCAL_FIRST.md](docs/LOCAL_FIRST.md) · Tiến độ: [docs/PLAN.md](docs/PLAN.md).
 
@@ -26,9 +26,9 @@ Bản build tự động mới nhất: **[Releases → latest-build](../../relea
 | `crates/movement` | Quãng đường, tốc độ, heatmap, 9 vùng sân, chống rung và nhảy ID |
 | `crates/rating` | ELO số nguyên tất định, đơn / đôi, hạng Beginner → Grandmaster |
 | `crates/scoring` | Luật BWF đơn/đôi, giao cầu, đổi sân, hoàn tác |
-| `crates/core` | Tài khoản 12 từ, sự kiện ký số, bạn bè, trận, xác nhận, sổ ELO, quyền xem |
+| `crates/core` | Tài khoản 12 từ, sự kiện ký số, bạn bè, trận, sổ ELO, quyền xem |
 | `crates/store` | SQLite + ảnh trên máy |
-| `crates/sync` | Tìm máy cùng WiFi + đồng bộ mã hoá (Noise) |
+| `crates/sync` | Tự đồng bộ qua trạm Nostr (mã hoá) + nối thẳng cùng WiFi (Noise) |
 | `apps/app` | App Dioxus (Windows / Android / iOS) |
 | `web/` | Trang chứa bản web + `build.sh` (→ `target/site`) |
 | `apps/cli` | Lệnh `badminton`: `calibrate` (cửa sổ bấm 4 góc sân), `analyze`, `suggest`, `frame` |

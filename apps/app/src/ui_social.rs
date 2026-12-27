@@ -45,7 +45,7 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
                 h1 { "Badminton " b { "AI" } }
                 p { "Lập kèo. Bấm điểm. Leo hạng." }
             }
-            p { class: "muted small", "Ghi trận, leo hạng ELO cùng bạn bè. Không cần server: dữ liệu nằm trên máy bạn và tự đồng bộ khi gặp bạn bè cùng WiFi." }
+            p { class: "muted small", "Ghi trận, leo hạng ELO cùng bạn bè. Dữ liệu nằm trên máy bạn, tài khoản nhóm tự đồng bộ khi có mạng." }
             ui_connect::InstallHint {}
             div { class: "card signin",
             div { class: "seg",
@@ -122,6 +122,7 @@ pub fn Friends() -> Element {
         }
         (seen.into_iter().collect::<Vec<_>>(), s.error.clone())
     };
+    let cloud = crate::cloud::status();
     let online: Vec<String> = nearby.iter().map(|x| x.0.clone()).collect();
     let rules = rating::Ruleset::v1();
     rsx! {
@@ -140,6 +141,17 @@ pub fn Friends() -> Element {
                 }
             }
         }
+        if cloud.on {
+            div { class: "card list", div { class: "item",
+                i { class: if cloud.ready > 0 { "led on" } else { "led" } }
+                div { class: "grow",
+                    b { if cloud.ready > 0 { "Tự đồng bộ đang bật" } else { "Đang chờ mạng" } }
+                    div { class: "muted small", if cloud.waiting > 0 { "Còn dữ liệu chờ gửi. Hãy để app mở thêm vài giây." } else { "Mở app khi có mạng là dữ liệu tự gửi và tự về, không cần quét mã." } }
+                }
+            } }
+        }
+        details { class: "nearby", open: !cloud.on,
+        summary { if cloud.on { "Nối thẳng hai máy (dự phòng, người ngoài nhóm)" } else { "Kết nối" } }
         if WEB { ui_connect::Connect {} }
         h2 { if WEB { "Đang kết nối" } else { "Quanh đây (cùng WiFi)" } }
         div { class: "card list",
@@ -166,6 +178,8 @@ pub fn Friends() -> Element {
                 }
             }
         }
+        if !WEB { ui_connect::Connect {} }
+        }
         h2 { "Danh sách bạn ({friends.len()})" }
         div { class: "card list",
             if friends.is_empty() { p { class: "muted small", "Chưa có bạn bè. Lần đầu kết bạn cần ở gần nhau, cùng WiFi." } }
@@ -182,7 +196,6 @@ pub fn Friends() -> Element {
                 }
             }
         }
-        if !WEB { ui_connect::Connect {} }
     }
 }
 
@@ -315,7 +328,7 @@ pub fn NewMatch() -> Element {
                 button { class: if !owner_plays() { "on" } else { "" }, onclick: move |_| { owner_plays.set(false); picked.set(vec![]) }, "Tôi làm trọng tài" }
             }
             p { class: "muted small",
-                if ranked() { "Tính ELO khi mọi người chơi xác nhận. " } else { "Không tính ELO. " }
+                if ranked() { "Lưu kết quả là tính ELO ngay. " } else { "Không tính ELO. " }
                 if mode() == Mode::Referee { "Bấm điểm từng pha, app tự tính luật BWF. Sau trận vẫn thêm video được." }
                 else { "Quay cả trận rồi nhập tỷ số. Video nằm trong máy, chỉ phân tích khi bạn bấm." }
             }
@@ -332,14 +345,15 @@ pub fn NewMatch() -> Element {
                             span { class: "muted", if p == me { "Bạn" } else { "{st.head(&p, kind(), &rules).rating}" } }
                         }
                     },
-                    None => rsx! { div { key: "{i}", class: "seat", span { class: "hole", Ic { n: "plus" } } b { "Trống" } span { class: "muted", "Mời bên dưới" } } },
+                    None => rsx! { div { key: "{i}", class: "seat", span { class: "hole", Ic { n: "plus" } } b { "Trống" } span { class: "muted", "Chọn bên dưới" } } },
                 }
             }
         }
-        h2 { "Mời bạn bè" }
+        p { class: "muted small", "Chỉ cần máy này. Người khác không phải mở app hay bấm đồng ý." }
+        h2 { "Chọn người chơi" }
         div { class: "card list",
             if friends.is_empty() {
-                p { class: "muted small", "Bạn chưa có bạn bè. Chỉ mời được người trong danh sách bạn bè (kết bạn ở tab Bạn bè)." }
+                p { class: "muted small", "Bạn chưa có bạn bè. Chỉ chọn được người trong danh sách bạn bè (kết bạn ở tab Bạn bè)." }
             }
             for f in friends {
                 {
@@ -357,7 +371,7 @@ pub fn NewMatch() -> Element {
                                     if let Some(i) = v.iter().position(|x| *x == f) { v.remove(i); } else { v.push(f); }
                                     picked.set(v);
                                 },
-                                if on { Ic { n: "check" } "Đã chọn" } else { "Mời" }
+                                if on { Ic { n: "check" } "Đã chọn" } else { "Chọn" }
                             }
                         }
                     }
@@ -380,11 +394,10 @@ pub fn NewMatch() -> Element {
                 };
                 if c.act(body) {
                     picked.set(vec![]);
-                    c.say("Đã tạo phòng chờ — chờ mọi người bấm Tham gia trên máy của họ");
                     c.go(Screen::Match(mid));
                 }
             },
-            if ok { "Tạo phòng" } else { "Chọn thêm {need - picked().len()} người" }
+            if ok { "Xếp đội" } else { "Chọn thêm {need - picked().len()} người" }
         }
     }
 }
@@ -439,7 +452,7 @@ pub fn Ranking() -> Element {
                 }
             }
         }
-        p { class: "muted small", "Chỉ trận Xếp hạng được mọi người chơi xác nhận mới tính ELO. 10 trận đầu là giai đoạn phân hạng, điểm thay đổi nhanh hơn. Bảng chỉ gồm bạn bè; điểm của người lâu chưa đồng bộ có thể chưa mới nhất." }
+        p { class: "muted small", "Chỉ trận Xếp hạng mới tính ELO, tính ngay khi lưu kết quả. 10 trận đầu là giai đoạn phân hạng, điểm thay đổi nhanh hơn. Bảng chỉ gồm bạn bè; điểm của người lâu chưa đồng bộ có thể chưa mới nhất." }
     }
 }
 
@@ -531,7 +544,8 @@ pub fn Profile() -> Element {
         }
         details { class: "card small",
             summary { Ic { n: "sync" } "Đồng bộ" }
-            p { if WEB { "Đang nối với {peers} máy" } else { "Đang mở cổng {port} · thấy {peers} máy quanh đây" } }
+            for l in crate::cloud::lines() { div { key: "{l}", class: "muted", "{l}" } }
+            p { if WEB { "Đang nối thẳng với {peers} máy" } else { "Đang mở cổng {port} · thấy {peers} máy quanh đây" } }
             for (i, l) in log.into_iter().enumerate() { div { key: "{i}", class: "muted", "{l}" } }
             if !WEB { button { onclick: move |_| { net::kick(); c.say("Đang đồng bộ…") }, "Đồng bộ ngay" } }
         }

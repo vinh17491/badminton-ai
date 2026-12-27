@@ -6,6 +6,7 @@ use badminton_core::activity::Controller;
 use badminton_core::event::{Body, Event};
 use badminton_core::identity::{AccountId, Identity};
 use badminton_core::state::State;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -112,7 +113,18 @@ pub fn login(name: &str, password: &str) -> Result<Identity> {
 fn save_group(s: &mut Store, l: &badminton_core::group::Login) -> Result<()> {
     s.kv_set("group_admins", &serde_json::to_string(&l.admins)?)?;
     s.kv_set("group_banners", &serde_json::to_string(&l.banners)?)?;
+    s.kv_set("group_net", &l.net)?;
+    let members: BTreeSet<AccountId> = l.events.iter().filter(|e| matches!(e.body(), Body::AccountCreated { .. })).map(|e| e.author()).collect();
+    s.kv_set("group_members", &serde_json::to_string(&members)?)?;
     s.kv_set("group_pack", &group_tag())
+}
+
+/// Khoá kênh tự đồng bộ và danh sách thành viên; `None` nếu tài khoản không thuộc nhóm tạo sẵn.
+pub fn group_channel() -> Option<(String, Vec<AccountId>)> {
+    let s = store();
+    let net = s.kv_get("group_net").ok()??;
+    let members = serde_json::from_str(&s.kv_get("group_members").ok()??).ok()?;
+    (!net.is_empty()).then_some((net, members))
 }
 
 fn group_tag() -> String {
@@ -176,12 +188,16 @@ pub fn now_ms() -> u64 {
 mod tests {
     use super::*;
 
+    fn accounts_file() -> String {
+        std::env::var("ACCOUNTS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-accounts.local.json").into())
+    }
+
     /// Đăng nhập thật qua đúng đường app dùng. Cần `test-accounts.local.json` (không có trong git):
     /// `LOGIN_AS=<tên> BADMINTON_DATA=<thư mục trống> cargo test -p badminton-app -- --ignored group_login`
     #[test]
     #[ignore = "cần file mật khẩu chỉ có ở máy chủ dự án"]
     fn group_login() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-accounts.local.json");
+        let path = accounts_file();
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let name = std::env::var("LOGIN_AS").expect("đặt LOGIN_AS");
         assert!(std::env::var("BADMINTON_DATA").is_ok(), "phải dùng thư mục dữ liệu riêng");
@@ -200,6 +216,7 @@ mod tests {
         assert_eq!(banner(&st, &me), expect["banner"].as_str().unwrap());
         assert_eq!(is_admin(&me), expect["admin"].as_bool().unwrap());
         assert_eq!(st.accounts.keys().filter(|id| is_admin(id)).count(), 1);
+        assert_eq!(group_channel().expect("có kênh đồng bộ").1.len(), members.len());
     }
 
     /// Máy đã đăng nhập từ gói cũ mở app mới: giữ tài khoản, tự có thêm người và ảnh nền.
@@ -207,7 +224,7 @@ mod tests {
     #[test]
     #[ignore = "cần dữ liệu của bản app cũ"]
     fn group_upgrade() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-accounts.local.json");
+        let path = accounts_file();
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let name = std::env::var("LOGIN_AS").expect("đặt LOGIN_AS");
         let members = v["members"].as_array().unwrap();
@@ -215,6 +232,7 @@ mod tests {
         let me = identity().expect("vẫn đang đăng nhập").account();
         let st = build_state();
         assert_eq!((st.rejected, st.name(&me)), (0, name));
+        assert_eq!(group_channel().expect("có kênh đồng bộ").1.len(), members.len());
         assert_eq!(st.friends_of(&me).len(), members.len() - 1);
         for m in members {
             let id = st.accounts.keys().find(|id| st.name(id) == m["name"].as_str().unwrap()).expect("có đủ người");

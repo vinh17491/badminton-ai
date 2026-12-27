@@ -88,7 +88,7 @@ pub const SELF_AXES: [&str; 6] = ["Đập cầu", "Phòng thủ", "Trên lưới
 pub const STYLES: [&str; 5] = ["Tấn công", "Phản công", "Toàn diện", "Lưới", "Bền bỉ"];
 pub const HANDS: [&str; 2] = ["Tay phải", "Tay trái"];
 
-/// Số liệu thô của một người qua các trận đã xác nhận.
+/// Số liệu thô của một người qua các trận đã kết thúc.
 #[derive(Default, Debug, Clone)]
 pub struct Tally {
     /// (điểm mình, điểm đối thủ) từng ván, cũ → mới.
@@ -244,7 +244,7 @@ pub fn SkillCard(p: AccountId) -> Element {
                 if !any { p { class: "center", "Đánh xong 2 trận là vòng chỉ số bắt đầu hiện." } }
                 details {
                     summary { class: "muted small", "Tính thế nào?" }
-                    p { class: "muted small", "Lấy từ các trận mọi người đã xác nhận, thang 25 đến 99. Ghi điểm: số điểm trung bình mỗi ván. Phòng thủ: ít để đối thủ ghi điểm. Giao cầu: tỉ lệ thắng pha khi đội mình giao (cần trận bấm điểm, từ 20 pha). Bản lĩnh: thắng các ván sát nút, cách 3 điểm trở xuống. Bền bỉ: thắng từ ván hai trở đi. Phong độ: 10 trận gần nhất, trận mới nặng hơn. Đánh đôi thì tính theo cả đội. Dấu – là chưa đủ dữ liệu." }
+                    p { class: "muted small", "Lấy từ các trận đã có kết quả, thang 25 đến 99. Ghi điểm: số điểm trung bình mỗi ván. Phòng thủ: ít để đối thủ ghi điểm. Giao cầu: tỉ lệ thắng pha khi đội mình giao (cần trận bấm điểm, từ 20 pha). Bản lĩnh: thắng các ván sát nút, cách 3 điểm trở xuống. Bền bỉ: thắng từ ván hai trở đi. Phong độ: 10 trận gần nhất, trận mới nặng hơn. Đánh đôi thì tính theo cả đội. Dấu – là chưa đủ dữ liệu." }
                 }
             }
         }

@@ -24,7 +24,7 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]] · [[LOCAL_FIRST]]
 
 Dữ liệu app: `%LOCALAPPDATA%\\badminton-ai` (đổi bằng biến `BADMINTON_DATA`, ví dụ để chạy 2 tài khoản trên 1 máy).
 
-Giao diện app: `game.rs` (icon, huy hiệu, hạng, sân, thống kê, biểu đồ), `card.rs` (ảnh nền, vòng chỉ số, thẻ người chơi), `fun.rs` (kình địch, nhiệm vụ tuần, mùa tháng, lên hạng, thẻ khoe), `fx.js` (âm thanh, rung, đọc điểm, vẽ thẻ khoe), `style.css` (toàn bộ màu và khối), `assets/` (font, `photos/` kèm `CREDITS.md`). Web tải ảnh dạng file riêng, bản cài nhúng thẳng.
+Giao diện app: `game.rs` (icon, huy hiệu, hạng, sân, thống kê, biểu đồ), `card.rs` (ảnh nền, vòng chỉ số, thẻ người chơi), `fun.rs` (kình địch, nhiệm vụ tuần, mùa tháng, lên hạng, thẻ khoe), `cloud.rs` + `relay.js` (tự đồng bộ qua trạm, luật ở `crates/sync/src/relay.rs`), `fx.js` (âm thanh, rung, đọc điểm, vẽ thẻ khoe), `style.css` (toàn bộ màu và khối), `assets/` (font, `photos/` kèm `CREDITS.md`). Web tải ảnh dạng file riêng, bản cài nhúng thẳng.
 
 ## Lệnh
 

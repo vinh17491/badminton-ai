@@ -9,6 +9,21 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-27 — Phiên 9 (một máy lo hết trận, tự đồng bộ)
+**Đã làm**
+- D23: bỏ mời/tham gia/xác nhận, lưu là tính ELO, chủ trận sửa hoặc xoá trong 24 giờ, chặn người lạ ghi tên mình vào trận.
+- D24: tự đồng bộ qua 4 trạm Nostr, mã hoá đầu cuối, tự gửi bù, chạy chung một đường cho web và bản cài.
+- Kiểm chữ ký một lần cho mỗi sự kiện để dựng trạng thái nhanh hơn.
+
+**Test:** 72 pass. Dùng một nhóm giả riêng trên trạm thật: trận đôi 4 máy chỉ bấm trên một máy, 3 máy kia nhận sau khoảng 1 giây; máy đăng nhập sau tự có lịch sử; hai máy mất mạng cùng lưu trận rồi có mạng lại, sửa tỷ số, xoá trận: ELO khớp trên mọi máy. Bản Windows nhận đủ dữ liệu. 9 tài khoản thật đăng nhập được, dữ liệu tạo bằng gói cũ nâng cấp được.
+
+**Lỗi tìm ra khi thử:** mỗi lần đổi màn lại chạy thêm một bản đồng bộ → đã sửa.
+
+**Chưa kiểm chứng**
+- Điện thoại thật.
+
+---
+
 ## 2026-12-27 — Phiên 8 (gói sống động)
 **Đã làm**
 - D22: thẻ khoe trận và thẻ khoe người chơi, âm thanh + rung + đọc điểm, màn nhận/lên hạng, ô kình địch, thành tích đối đầu ở hồ sơ bạn và trước trận, nhiệm vụ tuần (3 nhiệm vụ đổi luân phiên, xong 1 tuần mở khung vàng, 4 tuần khung hoàng gia), bảng mùa tháng.

@@ -1,9 +1,10 @@
 //! App Badminton AI — giao diện (Dioxus). Chạy trên máy tính, Android, iOS.
-//! Thiết kế: docs/LOCAL_FIRST.md. Không server: dữ liệu ở máy, đồng bộ qua WiFi với bạn bè.
+//! Thiết kế: docs/LOCAL_FIRST.md. Dữ liệu ở máy, tự đồng bộ (đã mã hoá) qua trạm công cộng, hoặc nối thẳng trong WiFi.
 
 mod analysis;
 mod backend;
 mod card;
+mod cloud;
 mod fun;
 mod game;
 #[cfg_attr(target_arch = "wasm32", path = "net_web.rs")]
@@ -193,6 +194,8 @@ fn App() -> Element {
                 fun::LevelUp {}
                 fun::ShareSheet {}
             }
+            // Để ngoài khối trên: khối đó dựng lại từ đầu mỗi lần đổi màn (khoá theo `screen`).
+            if has_account() { cloud::Cloud {} }
             if let Some(t) = toast() {
                 div { class: "toast", onclick: move |_| { let mut t = c.toast; t.set(None) }, "{t}" }
             }
@@ -207,7 +210,6 @@ fn TabBar() -> Element {
     let st = (c.st)();
     let me = backend::identity().map(|i| i.account());
     let requests = me.map(|m| st.incoming_requests(&m).len()).unwrap_or(0);
-    let invites = me.map(|m| st.pending_invites(&m).len()).unwrap_or(0);
     let tab = |s: Screen, icon: &'static str, label: &'static str, badge: usize| {
         let active = match &cur {
             Screen::Match(_) => s == Screen::Feed,
@@ -225,7 +227,7 @@ fn TabBar() -> Element {
     };
     rsx! {
         nav { class: "tabbar",
-            {tab(Screen::Feed, "home", "Sảnh", invites)}
+            {tab(Screen::Feed, "home", "Sảnh", 0)}
             {tab(Screen::Friends, "friends", "Bạn bè", requests)}
             {tab(Screen::NewMatch, "play", "Đấu", 0)}
             {tab(Screen::Ranking, "trophy", "Xếp hạng", 0)}
@@ -242,14 +244,12 @@ pub mod fmt {
 
     pub fn phase(m: &Match) -> (&'static str, &'static str) {
         match m.phase {
-            Phase::Lobby => ("Chờ người chơi tham gia", "warn"),
             Phase::NeedTeams => ("Chờ xếp đội", "warn"),
             Phase::Ready => ("Sẵn sàng thi đấu", "info"),
             Phase::Playing => ("Đang thi đấu", "live"),
-            Phase::WaitingConfirm => ("Chờ xác nhận", "warn"),
-            Phase::Disputed => ("Đang tranh chấp", "bad"),
+            Phase::Disputed => ("Báo sai tỷ số", "bad"),
             Phase::Settled => ("Đã tính ELO", "ok"),
-            Phase::Confirmed => ("Đã xác nhận", "ok"),
+            Phase::Confirmed => ("Đã kết thúc", "ok"),
             Phase::Cancelled => ("Đã huỷ", "muted"),
         }
     }

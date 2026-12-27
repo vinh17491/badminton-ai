@@ -3,6 +3,8 @@
 use crate::identity::{AccountId, DeviceId, Identity, Keypair, PubKey, Sig};
 use scoring::{Format, Kind, Team};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
 
 /// ID sự kiện = BLAKE3 của nội dung đã ký (hex).
 pub type EventId = String;
@@ -131,7 +133,8 @@ pub enum Body {
         match_id: MatchId,
     },
 
-    // --- Xác nhận & ELO (LOCAL_FIRST 10.4) ---
+    // --- Kết quả & ELO (LOCAL_FIRST 10.4) ---
+    /// Chỉ còn trong dữ liệu cũ (trước D23), không ảnh hưởng gì. Giữ để đọc được nhật ký cũ.
     /// Kèm ELO hiện tại của người xác nhận (đầu chuỗi sổ ELO của họ).
     ResultConfirmed {
         match_id: MatchId,
@@ -147,7 +150,7 @@ pub enum Body {
         result_rev: u32,
         reason: String,
     },
-    /// Chủ trận sửa kết quả khi CHƯA tính ELO → mọi người xác nhận lại.
+    /// Chủ trận sửa kết quả (trong 24 giờ sau khi lưu); ELO tự tính lại.
     /// `rev` = số phiên bản kết quả mới (phiên bản đầu là 0, lần sửa đầu là 1).
     ResultRevised {
         match_id: MatchId,
@@ -258,8 +261,23 @@ impl Event {
     /// Kiểm tra ID và chữ ký (chưa kiểm tra khoá ký có được phép đại diện tài khoản không —
     /// việc đó cần trạng thái, xem `state`).
     pub fn verify(&self) -> bool {
+        // Kiểm chữ ký là phần chậm nhất khi dựng trạng thái nên chỉ làm một lần cho mỗi (nội dung, chữ ký).
+        // Mã băm luôn tính lại từ nội dung, nên sửa nội dung thì không trúng bộ nhớ này.
+        static OK: OnceLock<Mutex<HashSet<([u8; 32], [u8; 64])>>> = OnceLock::new();
         let d = self.data.digest();
-        d.to_hex().as_str() == self.id && self.data.signer.verify(d.as_bytes(), &self.sig.0)
+        if d.to_hex().as_str() != self.id {
+            return false;
+        }
+        let key = (*d.as_bytes(), self.sig.0);
+        let seen = || OK.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+        if seen().contains(&key) {
+            return true;
+        }
+        let ok = self.data.signer.verify(d.as_bytes(), &self.sig.0);
+        if ok {
+            seen().insert(key);
+        }
+        ok
     }
 
     pub fn author(&self) -> AccountId {

@@ -10,7 +10,7 @@
 
 Android dùng cùng link đó bằng Chrome (menu ⋮ → Thêm vào màn hình chính).
 
-**Đồng bộ:** hai máy cùng WiFi, vào tab **Bạn bè**. Máy 1 bấm "Kết nối: hiện mã" → máy 2 bấm "Quét mã của bạn" → máy 1 bấm "Bước 2" và quét mã trả lời trên máy 2. Hiện "Đang kết nối" là xong; giữ app mở thì mọi thay đổi tự sang. Tắt màn hình hoặc rời app là mất kết nối, cần quét lại.
+**Đồng bộ:** tự động khi app mở và có mạng (WiFi hoặc 4G), không cần quét mã. Góc trên sảnh hiện "Đã đồng bộ" là xong. Tài khoản ngoài nhóm tạo sẵn thì vào tab **Bạn bè** → "Kết nối" và quét mã như trước.
 
 **Bản web chưa làm được:** thêm và phân tích video; đồng bộ với bản cài (Windows/APK/IPA) — cả nhóm nên cùng dùng bản web.
 

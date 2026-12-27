@@ -58,15 +58,6 @@ impl Teams {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Confirmation {
-    pub based_on: Option<MatchId>,
-    pub rating: i32,
-    pub games: u32,
-    pub ruleset: u32,
-    pub time_ms: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Comment {
     pub author: AccountId,
     pub text: String,
@@ -92,19 +83,16 @@ pub struct Link {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Phase {
-    /// Chờ người được mời bấm Tham gia.
-    Lobby,
-    /// Đủ người, chờ chủ trận xếp đội.
+    /// Chờ chủ trận xếp đội.
     NeedTeams,
     /// Đã xếp đội, chưa bắt đầu.
     Ready,
     Playing,
-    /// Có kết quả, chờ mọi người xác nhận.
-    WaitingConfirm,
+    /// Bị báo sai ở bản app cũ (luật trước D23): không tính ELO tới khi chủ trận sửa kết quả.
     Disputed,
-    /// Trận xếp hạng đã tính ELO (khoá tỷ số).
+    /// Trận xếp hạng đã tính ELO.
     Settled,
-    /// Trận giao hữu đã được mọi người xác nhận.
+    /// Trận giao hữu đã có kết quả.
     Confirmed,
     Cancelled,
 }
@@ -120,15 +108,13 @@ pub struct Match {
     pub format: Format,
     pub invited: Vec<AccountId>,
     pub owner_plays: bool,
-    pub accepted: BTreeSet<AccountId>,
-    pub declined: BTreeSet<AccountId>,
     pub teams: Option<Teams>,
     pub started: bool,
     pub cancelled: bool,
     pub result: Option<MatchResult>,
     pub result_rev: u32,
-    /// Mọi lời xác nhận của từng người cho kết quả hiện tại (có thể xác nhận lại).
-    pub confirmations: BTreeMap<AccountId, Vec<Confirmation>>,
+    /// Giờ chủ trận lưu kết quả: thứ tự tính ELO.
+    pub finished_ms: u64,
     pub disputes: BTreeMap<AccountId, String>,
     pub video: Option<VideoInfo>,
     pub analysis: Option<serde_json::Value>,
@@ -138,10 +124,11 @@ pub struct Match {
     pub comments: Vec<Comment>,
     /// Thay đổi ELO khi trận đã tính (theo người chơi).
     pub elo: BTreeMap<AccountId, Link>,
-    /// Người chơi có lời xác nhận không khớp đầu chuỗi ELO (cần xác nhận lại).
-    pub stale: BTreeSet<AccountId>,
     pub phase: Phase,
 }
+
+/// Thời gian chủ trận được sửa kết quả sau khi lưu.
+pub const FIX_MS: u64 = 24 * 3600 * 1000;
 
 impl Match {
     /// Người chơi (không gồm trọng tài không chơi).
@@ -156,19 +143,10 @@ impl Match {
     pub fn required_players(kind: Kind) -> usize {
         if kind == Kind::Singles { 2 } else { 4 }
     }
-    pub fn everyone_joined(&self) -> bool {
-        self.invited.iter().all(|p| self.accepted.contains(p))
-    }
-    /// Ai còn thiếu xác nhận.
-    pub fn missing_confirmations(&self) -> Vec<AccountId> {
-        self.players()
-            .into_iter()
-            .filter(|p| self.confirmations.get(p).is_none_or(|v| v.is_empty()))
-            .collect()
-    }
-    /// Kết quả đã được tất cả người chơi xác nhận → khoá, không sửa/tranh chấp được nữa.
-    pub fn result_frozen(&self) -> bool {
-        self.result.is_some() && self.disputes.is_empty() && self.missing_confirmations().is_empty()
+    /// Chủ trận còn sửa kết quả / huỷ trận được không: chưa có kết quả, đang bị báo sai, hoặc
+    /// trong 24 giờ sau khi lưu. Sau đó tỷ số khoá.
+    pub fn can_fix(&self, at_ms: u64) -> bool {
+        self.result.is_none() || !self.disputes.is_empty() || at_ms <= self.finished_ms + FIX_MS
     }
     pub fn has_video(&self) -> bool {
         self.video.is_some()
@@ -437,14 +415,12 @@ impl State {
                         format: *format,
                         invited: invited.clone(),
                         owner_plays: *owner_plays,
-                        accepted: BTreeSet::new(),
-                        declined: BTreeSet::new(),
                         teams: None,
                         started: false,
                         cancelled: false,
                         result: None,
                         result_rev: 0,
-                        confirmations: BTreeMap::new(),
+                        finished_ms: 0,
                         disputes: BTreeMap::new(),
                         video: None,
                         analysis: None,
@@ -453,8 +429,7 @@ impl State {
                         reactions: BTreeMap::new(),
                         comments: Vec::new(),
                         elo: BTreeMap::new(),
-                        stale: BTreeSet::new(),
-                        phase: Phase::Lobby,
+                        phase: Phase::NeedTeams,
                     },
                 );
                 true
@@ -589,18 +564,12 @@ impl State {
         v
     }
 
-    /// Lời mời vào trận đang chờ mình trả lời.
-    pub fn pending_invites(&self, me: &AccountId) -> Vec<&Match> {
-        self.matches
-            .values()
-            .filter(|m| {
-                !m.cancelled
-                    && !m.started
-                    && m.invited.contains(me)
-                    && !m.accepted.contains(me)
-                    && !m.declined.contains(me)
-            })
-            .collect()
+    /// `player` có chịu để `owner` ghi tên mình vào trận tạo lúc `at` không: phải là bạn lúc đó.
+    pub fn may_enlist(&self, owner: &AccountId, player: &AccountId, at: u64) -> bool {
+        let once = |x: &AccountId, y: &AccountId| self.accepts.contains_key(&(*x, *y)) && self.requests.contains_key(&(*y, *x));
+        owner == player
+            || self.are_friends(owner, player)
+            || (once(owner, player) || once(player, owner)) && self.unfriends.get(&pair(*owner, *player)).is_some_and(|&u| at < u)
     }
 
     /// Bảng xếp hạng bạn bè (gồm mình) theo loại trận.
@@ -623,106 +592,35 @@ impl State {
         v
     }
 
-    /// Tính ELO cho mọi trận đủ điều kiện, lặp tới khi không còn trận nào tính thêm được.
-    /// Trong số các trận sẵn sàng, trận có id nhỏ nhất được tính trước → tất định.
+    /// Tính ELO cho mọi trận xếp hạng đã có kết quả, theo thứ tự (giờ lưu, id). Trận của máy
+    /// offline về muộn thì chen đúng chỗ, các trận sau tính lại: máy nào đủ dữ liệu cũng ra cùng số.
     fn settle_all(&mut self) {
         let rules = Ruleset::v1();
-        loop {
-            let mut ready: Option<MatchId> = None;
-            for m in self.matches.values() {
-                if m.phase != Phase::WaitingConfirm || !m.ranked || !m.elo.is_empty() {
-                    continue;
-                }
-                if m.missing_confirmations().is_empty() && self.chain_ok(m, &rules).0.is_empty() {
-                    ready = Some(m.id.clone());
-                    break; // BTreeMap duyệt theo id tăng dần
-                }
-            }
-            let Some(mid) = ready else { break };
+        let mut order: Vec<(u64, MatchId)> =
+            self.matches.values().filter(|m| m.phase == Phase::Settled).map(|m| (m.finished_ms, m.id.clone())).collect();
+        order.sort();
+        for (_, mid) in order {
             let m = &self.matches[&mid];
             let teams = m.teams.clone().expect("trận có kết quả luôn có đội");
             let winner = m.result.as_ref().expect("có kết quả").winner;
-            let picked = self.chain_ok(m, &rules).1;
+            let kind = m.kind;
             let entry = |p: &AccountId| {
-                let c = &picked[p];
-                Entry {
-                    rating: c.rating,
-                    games: c.games,
-                }
+                let h = self.head(p, kind, &rules);
+                Entry { rating: h.rating, games: h.games }
             };
             let ea: Vec<Entry> = teams.a.iter().map(entry).collect();
             let eb: Vec<Entry> = teams.b.iter().map(entry).collect();
             let (ca, cb) = rating::settle(&rules, &ea, &eb, winner == Team::A);
-            let kind = m.kind;
             let mut links = BTreeMap::new();
             for (p, c) in teams.a.iter().zip(ca).chain(teams.b.iter().zip(cb)) {
-                let games_after = picked[p].games + 1;
-                let link = Link {
-                    match_id: mid.clone(),
-                    before: c.before,
-                    after: c.after,
-                    delta: c.delta,
-                    games_after,
-                };
-                self.ledgers
-                    .entry((*p, kind.into()))
-                    .or_default()
-                    .push(link.clone());
+                let ledger = self.ledgers.entry((*p, kind.into())).or_default();
+                let games_after = ledger.last().map_or(0, |l| l.games_after) + 1;
+                let link = Link { match_id: mid.clone(), before: c.before, after: c.after, delta: c.delta, games_after };
+                ledger.push(link.clone());
                 links.insert(*p, link);
             }
-            let m = self.matches.get_mut(&mid).expect("có");
-            m.elo = links;
-            m.phase = Phase::Settled;
+            self.matches.get_mut(&mid).expect("có").elo = links;
         }
-        // Đánh dấu lời xác nhận lệch chuỗi cho các trận còn chờ.
-        let mut stale_marks = Vec::new();
-        for m in self.matches.values() {
-            if m.phase == Phase::WaitingConfirm && m.ranked {
-                stale_marks.push((m.id.clone(), self.chain_ok(m, &rules).0));
-            }
-        }
-        for (mid, st) in stale_marks {
-            self.matches.get_mut(&mid).expect("có").stale = st;
-        }
-    }
-
-    /// Với mỗi người chơi, tìm một lời xác nhận khớp đầu chuỗi ELO mình biết.
-    /// Trả về (người không có lời nào khớp, lời được chọn của từng người).
-    /// Nếu `based_on` là trận mình không biết (không xem được) thì tin lời xác nhận có chữ ký.
-    fn chain_ok(
-        &self,
-        m: &Match,
-        rules: &Ruleset,
-    ) -> (BTreeSet<AccountId>, BTreeMap<AccountId, Confirmation>) {
-        let mut bad = BTreeSet::new();
-        let mut picked = BTreeMap::new();
-        for (p, list) in &m.confirmations {
-            let h = self.head(p, m.kind, rules);
-            let known = |id: &MatchId| self.matches.contains_key(id);
-            let ok = |c: &Confirmation| {
-                c.ruleset == rules.version
-                    && match (&c.based_on, h.last) {
-                        (None, None) => c.rating == rules.initial && c.games == 0,
-                        (Some(b), Some(last)) if b == last => {
-                            c.rating == h.rating && c.games == h.games
-                        }
-                        (Some(b), _) if !known(b) => true,
-                        _ => false,
-                    }
-            };
-            // Ưu tiên lời mới nhất khớp chuỗi; thứ tự (giờ, giá trị) để tất định.
-            let mut cands: Vec<&Confirmation> = list.iter().filter(|c| ok(c)).collect();
-            cands.sort_by_key(|c| (c.time_ms, c.rating, c.games));
-            match cands.last() {
-                Some(c) => {
-                    picked.insert(*p, (*c).clone());
-                }
-                None => {
-                    bad.insert(*p);
-                }
-            }
-        }
-        (bad, picked)
     }
 }
 
@@ -746,15 +644,13 @@ fn recompute_phase(m: &mut Match) {
     } else if m.result.is_some() {
         if !m.disputes.is_empty() {
             Phase::Disputed
-        } else if !m.ranked && m.missing_confirmations().is_empty() {
-            Phase::Confirmed
+        } else if m.ranked {
+            Phase::Settled
         } else {
-            Phase::WaitingConfirm
+            Phase::Confirmed
         }
     } else if m.started {
         Phase::Playing
-    } else if !m.everyone_joined() {
-        Phase::Lobby
     } else if m.teams.is_none() {
         Phase::NeedTeams
     } else {
@@ -798,17 +694,11 @@ fn apply_match(m: &mut Match, e: &Event) -> bool {
     let t = e.data.time_ms;
     let is_owner = me == m.owner;
     let is_player = m.players().contains(&me);
-    let frozen = m.result_frozen();
+    let open = m.can_fix(t);
     use Body::*;
     let ok = match e.body() {
-        InviteAccepted { .. } if m.invited.contains(&me) && !m.started && !m.cancelled => {
-            m.declined.remove(&me);
-            m.accepted.insert(me)
-        }
-        InviteDeclined { .. } if m.invited.contains(&me) && !m.started && !m.cancelled => {
-            m.accepted.remove(&me);
-            m.declined.insert(me)
-        }
+        // Luật D23: một máy lo hết trận. Tham gia/xác nhận chỉ còn trong dữ liệu cũ, không ảnh hưởng gì.
+        InviteAccepted { .. } | InviteDeclined { .. } | ResultConfirmed { .. } => is_player,
         TeamsSet {
             team_a,
             team_b,
@@ -842,7 +732,7 @@ fn apply_match(m: &mut Match, e: &Event) -> bool {
             }
         }
         MatchStarted { .. }
-            if is_owner && m.everyone_joined() && m.teams.is_some() && !m.cancelled =>
+            if is_owner && m.teams.is_some() && !m.cancelled =>
         {
             m.started = true;
             true
@@ -852,12 +742,13 @@ fn apply_match(m: &mut Match, e: &Event) -> bool {
         {
             if valid_result(&m.format, result) {
                 m.result = Some(result.clone());
+                m.finished_ms = t;
                 true
             } else {
                 false
             }
         }
-        MatchCancelled { .. } if is_owner && !frozen => {
+        MatchCancelled { .. } if is_owner && open => {
             m.cancelled = true;
             true
         }
@@ -865,46 +756,25 @@ fn apply_match(m: &mut Match, e: &Event) -> bool {
             if is_owner
                 && m.result.is_some()
                 && *rev == m.result_rev + 1
-                && !frozen
+                && open
                 && !m.cancelled =>
         {
             if valid_result(&m.format, result) {
                 m.result = Some(result.clone());
                 m.result_rev += 1;
-                m.confirmations.clear();
                 m.disputes.clear();
                 true
             } else {
                 false
             }
         }
-        ResultConfirmed {
-            result_rev,
-            based_on,
-            rating,
-            games,
-            ruleset,
-            ..
-        } if is_player && m.result.is_some() && *result_rev == m.result_rev && !m.cancelled => {
-            m.disputes.remove(&me);
-            m.confirmations.entry(me).or_default().push(Confirmation {
-                based_on: based_on.clone(),
-                rating: *rating,
-                games: *games,
-                ruleset: *ruleset,
-                time_ms: t,
-            });
-            true
-        }
         ResultDisputed {
             result_rev, reason, ..
         } if is_player
             && m.result.is_some()
             && *result_rev == m.result_rev
-            && !frozen
             && !m.cancelled =>
         {
-            m.confirmations.remove(&me);
             m.disputes.insert(me, reason.chars().take(200).collect());
             true
         }

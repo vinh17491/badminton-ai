@@ -18,15 +18,15 @@ pub fn Feed() -> Element {
     let st = (c.st)();
     let _ = (c.tick)();
     let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
-    let invites: Vec<String> = st.pending_invites(&me).iter().map(|m| m.id.clone()).collect();
     // Trận của mình còn dang dở lên trước, để bấm vào làm tiếp.
     let mine_open = |m: &Match| {
         (m.owner == me || m.players().contains(&me)) && !matches!(m.phase, Phase::Settled | Phase::Confirmed | Phase::Cancelled)
     };
     let feed = st.feed(&me);
-    let open: Vec<String> = feed.iter().filter(|m| mine_open(m) && !invites.contains(&m.id)).map(|m| m.id.clone()).collect();
+    let open: Vec<String> = feed.iter().filter(|m| mine_open(m)).map(|m| m.id.clone()).collect();
     let rest: Vec<String> = feed.iter().filter(|m| !mine_open(m)).map(|m| m.id.clone()).collect();
     let peers = net::shared().peers.values().filter(|p| p.last_seen.elapsed().as_secs() < net::ALIVE_S && p.account != me.to_hex()).count();
+    let (led, sync_txt) = crate::cloud::label(peers);
     let rules = rating::Ruleset::v1();
     let head = st.head(&me, Kind::Singles, &rules);
     let board = st.leaderboard(&me, Kind::Singles, &rules);
@@ -38,13 +38,10 @@ pub fn Feed() -> Element {
     rsx! {
         div { class: "topbar",
             div { class: "brand", "Badminton" b { "AI" } }
-            button { class: "ghost small sync", onclick: move |_| { if crate::WEB { return c.go(Screen::Friends); } net::kick(); c.say("Đang tìm bạn bè trong WiFi để đồng bộ…") },
-                i { class: if peers > 0 { "led on" } else { "led" } }
-                if peers > 0 { "Đang nối {peers} máy" } else if crate::WEB { "Kết nối" } else { "Đồng bộ" }
+            button { class: "ghost small sync", onclick: move |_| { net::kick(); c.go(Screen::Friends) },
+                i { class: if led { "led on" } else { "led" } }
+                "{sync_txt}"
             }
-        }
-        for mid in invites {
-            InviteCard { key: "inv{mid}", mid: mid.clone() }
         }
         if !open.is_empty() {
             for mid in open { OpenRow { key: "open{mid}", mid: mid.clone() } }
@@ -84,7 +81,7 @@ pub fn Feed() -> Element {
             div { class: "card empty",
                 Ic { n: "play" }
                 b { "Chưa có trận nào kết thúc" }
-                p { class: "muted small", "Kết bạn ở tab Bạn bè rồi bấm Vào trận. Trận của bạn và của bạn bè sẽ hiện ở đây." }
+                p { class: "muted small", "Bấm Vào trận, chọn người chơi, bấm điểm trên một máy là đủ. Trận của bạn và của bạn bè sẽ hiện ở đây." }
             }
         }
         for mid in rest {
@@ -113,31 +110,6 @@ fn OpenRow(mid: String) -> Element {
                 span { class: "muted small", "{fmt::kind(m.kind)} · {ranked(m)}" }
             }
             Ic { n: "next" }
-        }
-    }
-}
-
-#[component]
-fn InviteCard(mid: String) -> Element {
-    let c = ctx();
-    let st = (c.st)();
-    let Some(m) = st.matches.get(&mid) else { return rsx! {} };
-    let owner = st.name(&m.owner);
-    let (a, d) = (mid.clone(), mid.clone());
-    rsx! {
-        div { class: "invite",
-            div { class: "row",
-                Who { p: m.owner, size: 56, frame: "gold" }
-                div { class: "grow",
-                    div { class: "invite-t", "Đã tìm thấy trận" }
-                    div { "{owner} mời bạn đánh " b { "{fmt::kind(m.kind).to_lowercase()}" } }
-                    div { class: "muted small", "{ranked(m)}" }
-                }
-            }
-            div { class: "row",
-                button { class: "primary grow", onclick: move |_| { if c.act(Body::InviteAccepted { match_id: a.clone() }) { c.say("Đã vào phòng"); c.go(Screen::Match(a.clone())) } }, "Chấp nhận" }
-                button { onclick: move |_| { c.act(Body::InviteDeclined { match_id: d.clone() }); }, "Từ chối" }
-            }
         }
     }
 }
@@ -305,6 +277,6 @@ pub fn Photo(hash: String, class: String) -> Element {
     });
     match data() {
         Some(src) => rsx! { img { class: "{class}", style: "width:100%;border-radius:10px;margin-top:8px", src: "{src}" } },
-        None => rsx! { div { class: "badge", "Ảnh chưa tải về (đồng bộ khi gặp chủ trận)" } },
+        None => rsx! { div { class: "badge", "Ảnh chưa tải về (ảnh chỉ chuyển khi hai máy cùng WiFi)" } },
     }
 }

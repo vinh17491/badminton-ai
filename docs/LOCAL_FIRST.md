@@ -4,7 +4,7 @@
 
 Ngày: 2026-12-21 · Trạng thái: **đã chốt hướng, đã rà soát mâu thuẫn (2026-12-21)** — xem mục 9, 10, 11.
 
-Tài liệu này **thay thế** mọi phần nói về server trong PLAN.md. Khi hai chỗ mâu thuẫn, mục 10–11 là bản đúng.
+Tài liệu này **thay thế** mọi phần nói về server trong PLAN.md. Khi hai chỗ mâu thuẫn, mục 10–11 là bản đúng. **Mục 12 (2026-12-27) thay các phần nói về xác nhận kết quả và "chỉ trong WiFi" ở mục 2.2–2.4, 3, 9 (Q1, Q4), 10.3, 10.4, 10.6, 11.2.**
 
 ## 1. Nguyên tắc
 
@@ -244,3 +244,23 @@ Vì app điện thoại giờ chứa model để phân tích trên máy:
 ### 11.7 Dung lượng trên điện thoại
 - Nhật ký sự kiện (chữ) rất nhẹ: khoảng vài KB mỗi trận.
 - Ảnh của bạn bè: chỉ tự tải ảnh thu nhỏ (~20KB/ảnh). Có cài đặt "Giới hạn bộ nhớ cho ảnh của bạn bè"; vượt giới hạn thì tự dọn ảnh gốc cũ (vẫn giữ ảnh thu nhỏ).
+
+## 12. Một máy lo hết trận, tự đồng bộ qua Internet (2026-12-27, D23 + D24)
+
+### 12.1 Trận đấu
+- Chủ trận (người cầm máy, chơi hoặc làm trọng tài) chọn người → xếp đội → bấm điểm → **Lưu kết quả**. Máy khác không phải mở.
+- Lưu là tính ELO. Bỏ các bước mời, tham gia, xác nhận, báo sai. Sự kiện loại đó trong dữ liệu cũ vẫn đọc được nhưng không còn tác dụng, trừ lời báo sai cũ: trận đó chưa tính ELO tới khi chủ trận sửa.
+- Chủ trận sửa tỷ số hoặc xoá trận trong **24 giờ** kể từ lúc lưu (so theo giờ ghi trong sự kiện). Sau đó khoá. Người khác không sửa được (A6).
+- Chỉ **bạn bè** mới ghi được tên nhau vào trận. Máy nhận bỏ trận do người lạ tự ghi tên mình vào (`State::may_enlist`, `sync::accept`).
+- **Thứ tự ELO:** mọi trận xếp hạng có kết quả, xếp theo (giờ lưu, id). Hai máy cùng lưu lúc mất mạng thì khi đủ dữ liệu, máy nào cũng ra cùng số. Hệ quả: ELO đang hiện có thể đổi nhẹ khi một trận cũ về muộn.
+- **Đánh đổi đã chấp nhận:** một người bạn có thể lưu trận không có thật. Mọi người nhìn thấy ai là chủ trận.
+
+### 12.2 Tự đồng bộ
+- 4 trạm Nostr công cộng (`sync::relay::RELAYS`), nối cùng lúc bằng WebSocket của trình duyệt/webview (`relay.js`), nên web, Android, iPhone, Windows chạy cùng một đường. Chỉ chạy khi app đang mở.
+- **Khoá kênh** 32 byte nằm trong gói tài khoản đã mã hoá (`group.json`), giữ nguyên khi mở rộng gói. Từ đó suy ra khoá mã hoá (ChaCha20-Poly1305) và khoá ký (BIP340) chung của nhóm.
+- Trạm thấy: địa chỉ IP, giờ gửi, cỡ khối. Trạm không thấy: tên, tỷ số, ai chơi với ai.
+- Gói tin là loại 30078, tối đa khoảng 50 KB, gồm nhiều sự kiện đã ký. Máy nhận vẫn kiểm chữ ký từng sự kiện như khi nối thẳng.
+- Mỗi máy nhớ trạm nào đã giữ sự kiện nào; 3 ngày đọc lại toàn bộ một lần để phát hiện trạm đã xoá gì rồi gửi bù. Sự kiện của người khác chờ 15–60 giây mới gửi hộ, để cả nhóm không cùng gửi trùng.
+- **Không gửi:** ảnh, video, và việc riêng với người ngoài nhóm.
+- **Giới hạn:** ai mở được gói (tức đoán ra mật khẩu nhóm) thì đọc và ghi được kênh này. Mật khẩu yếu = kênh yếu. Huỷ kết bạn trong nhóm chỉ ẩn dữ liệu trên giao diện, không thu hồi được khoá kênh.
+- Tài khoản ngoài nhóm chưa có tự đồng bộ, dùng nối thẳng (WiFi/QR).

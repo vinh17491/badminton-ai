@@ -30,6 +30,9 @@ struct Content {
     /// Ảnh nền mặc định của từng người (người đó tự đổi được).
     #[serde(default)]
     banners: Vec<(AccountId, String)>,
+    /// Khoá kênh tự đồng bộ qua Internet (hex, D24). Giữ nguyên khi mở rộng gói.
+    #[serde(default)]
+    net: String,
 }
 
 pub struct Member<'a> {
@@ -45,6 +48,7 @@ pub struct Login {
     pub admins: Vec<AccountId>,
     pub events: Vec<Event>,
     pub banners: Vec<(AccountId, String)>,
+    pub net: String,
 }
 
 /// Bỏ dấu, chữ thường, gộp khoảng trắng: "Gia  Bảo" = "gia bao".
@@ -111,10 +115,11 @@ impl Pack {
                 (identity::root_from_phrase(&phrase).expect("12 từ hợp lệ"), wrap, phrase)
             })
             .collect();
-        let mut events = old
+        let (mut events, net) = old
             .and_then(|p| members.iter().find_map(|m| p.login(m.name, m.password)))
-            .map(|l| l.events)
+            .map(|l| (l.events, l.net))
             .unwrap_or_default();
+        let net = if net.is_empty() { hex::encode(identity::random_bytes::<32>()) } else { net };
         let created = |evs: &[Event], who| evs.iter().any(|e| e.author() == who && matches!(e.body(), Body::AccountCreated { .. }));
         let linked = |evs: &[Event], a, b| evs.iter().any(|e| matches!(e.body(), Body::FriendRequested { to } if (e.author(), *to) == (a, b) || (e.author(), *to) == (b, a)));
         let mut add = Vec::new();
@@ -139,7 +144,7 @@ impl Pack {
         let admins = keys.iter().zip(members).filter(|(_, m)| m.admin).map(|(k, _)| k.0.public()).collect();
         let banners = keys.iter().zip(members).filter(|(_, m)| !m.banner.is_empty()).map(|(k, m)| (k.0.public(), m.banner.into())).collect();
         let group = identity::random_bytes::<32>();
-        let content = serde_json::to_vec(&Content { admins, events, banners }).expect("tuần tự hoá được");
+        let content = serde_json::to_vec(&Content { admins, events, banners, net }).expect("tuần tự hoá được");
         Pack {
             slots: keys.iter().map(|k| seal(&k.1, &group)).collect(),
             roots: keys.iter().map(|k| seal(&root_key(&k.2), &group)).collect(),
@@ -161,7 +166,7 @@ impl Pack {
     fn unlock(&self, slots: &[String], key: &[u8; 32], phrase: String) -> Option<Login> {
         let group: [u8; 32] = slots.iter().find_map(|s| open(key, s))?.try_into().ok()?;
         let c: Content = serde_json::from_slice(&open(&group, &self.content)?).ok()?;
-        Some(Login { phrase, admins: c.admins, events: c.events, banners: c.banners })
+        Some(Login { phrase, admins: c.admins, events: c.events, banners: c.banners, net: c.net })
     }
 }
 
@@ -203,6 +208,7 @@ mod tests {
         let new = Pack::extend(Some(&old), &[m("Minh", "lindan"), m("Đào", ""), m("Lan", "gade")], 2000);
         let (before, after) = (old.login("Minh", "mat-khau-thu").unwrap(), new.login("Minh", "mat-khau-thu").unwrap());
         assert_eq!(before.phrase, after.phrase, "ID không đổi");
+        assert_eq!((before.net.len(), &before.net), (64, &after.net), "khoá kênh đồng bộ không đổi");
         assert!(before.events.iter().all(|e| after.events.contains(e)), "sự kiện cũ giữ nguyên");
         let again = new.reopen(&before.phrase).unwrap();
         assert_eq!(again.events, after.events);

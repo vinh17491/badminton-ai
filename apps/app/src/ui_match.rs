@@ -1,4 +1,4 @@
-//! Trang chi tiết trận: phòng chờ → xếp đội → thi đấu (bấm điểm / quay) → xác nhận → ELO,
+//! Trang chi tiết trận: xếp đội → thi đấu (bấm điểm / quay) → ELO,
 //! rồi video, phân tích, bộ sưu tập ảnh, ghi chú, bình luận. LOCAL_FIRST mục 3, 5, 6, 10, 11.
 
 use crate::analysis::{self, Job};
@@ -49,9 +49,8 @@ pub fn MatchPage(mid: String) -> Element {
         }
 
         match m.phase {
-            Phase::Lobby => rsx! { Lobby { m: Rc::new(m.clone()) } },
             Phase::NeedTeams if is_owner => rsx! { TeamSetup { m: Rc::new(m.clone()) } },
-            Phase::NeedTeams => rsx! { div { class: "card muted", "Đủ người. Chờ chủ trận xếp đội." } },
+            Phase::NeedTeams => rsx! { div { class: "card muted", "{st.name(&m.owner)} đang xếp đội." } },
             Phase::Ready if is_owner => rsx! {
                 div { class: "card",
                     p { "Đã xếp đội. Khi mọi người vào sân, bấm bắt đầu." }
@@ -59,26 +58,32 @@ pub fn MatchPage(mid: String) -> Element {
                     button { class: "big", onclick: { let m2 = m.clone(); move |_| reteam(c, &m2) }, Ic { n: "swap" } "Đổi bên giao cầu trước" }
                 }
             },
-            Phase::Ready => rsx! { div { class: "card muted", "Chờ chủ trận bắt đầu." } },
+            Phase::Ready => rsx! { div { class: "card muted", "{st.name(&m.owner)} sắp bắt đầu trận." } },
             Phase::Playing if is_owner && m.mode == Mode::Referee => rsx! { ScoreKeeper { m: Rc::new(m.clone()) } },
             Phase::Playing if is_owner => rsx! {
                 Recorder { m: Rc::new(m.clone()) }
                 ResultForm { m: Rc::new(m.clone()), revise: false }
             },
-            Phase::Playing => rsx! { div { class: "card muted", "Trận đang diễn ra. Kết quả sẽ được gửi tới máy bạn để xác nhận." } },
-            Phase::WaitingConfirm | Phase::Disputed => rsx! { Confirm { m: Rc::new(m.clone()) } },
+            Phase::Playing => rsx! { div { class: "card muted", "Trận đang diễn ra. {st.name(&m.owner)} giữ bảng điểm, kết quả tự về máy bạn." } },
+            Phase::Disputed => rsx! { div { class: "card",
+                for (p, r) in m.disputes.iter() { p { key: "{p}", "{st.name(p)} báo sai: {r}" } }
+                p { class: "muted small", "Chưa tính ELO cho tới khi {st.name(&m.owner)} sửa tỷ số." }
+            } },
             Phase::Settled => rsx! { EloTable { m: Rc::new(m.clone()) } },
-            Phase::Confirmed => rsx! { div { class: "card small muted", "Mọi người đã xác nhận. Trận giao hữu không tính ELO." } },
+            Phase::Confirmed => rsx! { div { class: "card small muted", "Trận giao hữu không tính ELO." } },
             Phase::Cancelled => rsx! { div { class: "card muted", "Trận đã bị huỷ." } },
         }
 
+        if is_owner && m.result.is_some() && m.phase != Phase::Cancelled && m.can_fix(backend::now_ms()) {
+            Fix { m: Rc::new(m.clone()) }
+        }
         MatchFlow { m: Rc::new(m.clone()) }
         if m.result.is_some() || m.has_video() || !m.photos.is_empty() {
             Media { m: Rc::new(m.clone()) }
         }
         Note { m: Rc::new(m.clone()) }
         Comments { m: Rc::new(m.clone()) }
-        if is_owner && !m.result_frozen() && m.phase != Phase::Cancelled {
+        if is_owner && m.result.is_none() && m.phase != Phase::Cancelled {
             button { class: "danger big", onclick: { let id = mid.clone(); move |_| { if c.act(Body::MatchCancelled { match_id: id.clone() }) { c.say("Đã huỷ trận") } } }, "Huỷ trận" }
         }
     }
@@ -109,7 +114,7 @@ fn Versus(m: Rc<Match>) -> Element {
     let me = backend::identity().map(|i| i.account());
     let verdict = me.and_then(|me| game::won(&m, &me));
     let Some(t) = &m.teams else {
-        // Chưa xếp đội: các ghế trong phòng chờ.
+        // Chưa xếp đội: các ghế.
         let players = m.players();
         let n = players.len();
         return rsx! {
@@ -117,16 +122,13 @@ fn Versus(m: Rc<Match>) -> Element {
                 CourtArt {}
                 for p in players {
                     {
-                        let (cls, txt) = if p == m.owner { ("seat on", "Chủ trận") }
-                            else if m.accepted.contains(&p) { ("seat on", "Sẵn sàng") }
-                            else if m.declined.contains(&p) { ("seat no", "Từ chối") }
-                            else { ("seat wait", "Đang chờ") };
+                        let h = st.head(&p, m.kind, &rules);
                         rsx! {
-                            div { key: "{p}", class: "{cls}",
+                            div { key: "{p}", class: "seat on",
                                 Bg { k: backend::banner(&st, &p) }
-                                Who { p, size: 42, frame: if cls == "seat on" { "gold" } else { "" } }
+                                Who { p, size: 42, frame: "gold" }
                                 b { "{st.name(&p)}" }
-                                span { class: "muted", "{txt}" }
+                                span { class: "muted", "{h.rating}" }
                             }
                         }
                     }
@@ -199,42 +201,16 @@ fn Versus(m: Rc<Match>) -> Element {
 #[component]
 fn Steps(phase: Phase, ranked: bool) -> Element {
     let at = match phase {
-        Phase::Lobby => 0,
-        Phase::NeedTeams => 1,
-        Phase::Ready | Phase::Playing => 2,
-        Phase::WaitingConfirm | Phase::Disputed => 3,
-        Phase::Settled | Phase::Confirmed => 5,
+        Phase::NeedTeams => 0,
+        Phase::Ready | Phase::Playing => 1,
+        Phase::Disputed => 2,
+        Phase::Settled | Phase::Confirmed => 3,
         Phase::Cancelled => return rsx! {},
     };
     rsx! {
         div { class: "steps",
-            for (i, t) in ["Phòng chờ", "Xếp đội", "Thi đấu", "Xác nhận", if ranked { "Tính ELO" } else { "Hoàn tất" }].into_iter().enumerate() {
+            for (i, t) in ["Xếp đội", "Thi đấu", if ranked { "Tính ELO" } else { "Hoàn tất" }].into_iter().enumerate() {
                 span { key: "{i}", class: if i < at { "done" } else if i == at { "now" } else { "" }, "{t}" }
-            }
-        }
-    }
-}
-
-#[component]
-fn Lobby(m: Rc<Match>) -> Element {
-    let c = ctx();
-    let me = backend::identity().map(|i| i.account());
-    let invited_me = me.is_some_and(|me| m.invited.contains(&me));
-    let joined = me.is_some_and(|me| m.accepted.contains(&me));
-    let (a, d) = (m.id.clone(), m.id.clone());
-    rsx! {
-        div { class: "card",
-            if invited_me && !joined {
-                p { "Bạn được mời vào trận này." }
-                div { class: "row",
-                    button { class: "primary grow", onclick: move |_| { c.act(Body::InviteAccepted { match_id: a.clone() }); }, "Tham gia" }
-                    button { class: "grow", onclick: move |_| { c.act(Body::InviteDeclined { match_id: d.clone() }); }, "Từ chối" }
-                }
-            } else {
-                p { class: "muted small", "Chờ mọi người bấm Tham gia trên máy của họ. Hai máy cần cùng WiFi để lời mời và câu trả lời được chuyển đi" if crate::WEB { ", và đã nối với nhau ở tab Bạn bè." } else { " (tự động khi mở app)." } }
-                if !m.declined.is_empty() {
-                    p { class: "small", style: "color:var(--bad)", "Có người từ chối — huỷ trận và tạo trận mới với người khác." }
-                }
             }
         }
     }
@@ -310,9 +286,9 @@ fn TeamSetup(m: Rc<Match>) -> Element {
                         server_player: if doubles { server() } else { 0 },
                         receiver_player: if doubles { receiver() } else { 0 },
                     });
-                    if ok { c.say("Đã xếp đội") }
+                    if ok { c.act(Body::MatchStarted { match_id: mid.clone() }); }
                 },
-                "Xác nhận xếp đội"
+                Ic { n: "play" } "Bắt đầu trận"
             }
         }
     }
@@ -431,9 +407,9 @@ fn ScoreKeeper(m: Rc<Match>) -> Element {
                         let result = MatchResult { games: s.finished_games.clone(), winner: w, rallies: Some(bb.rallies.clone()) };
                         if c.act(Body::MatchFinished { match_id: mid3.clone(), result }) {
                             let _ = backend::store().kv_del(&format!("score:{}", mid3));
-                            c.say("Đã lưu kết quả — gửi tới mọi người để xác nhận");
+                            c.say("Đã lưu, kết quả tự gửi tới mọi người");
                         }
-                    }, "Lưu kết quả & gửi xác nhận" }
+                    }, "Lưu kết quả" }
                 }
             }
         }
@@ -482,70 +458,31 @@ fn ResultForm(m: Rc<Match>, revise: bool) -> Element {
                 } else {
                     Body::MatchFinished { match_id: mid.clone(), result: result.clone() }
                 };
-                if c.act(body) { c.say("Đã gửi kết quả — chờ mọi người xác nhận") }
-            }, if revise { "Gửi kết quả đã sửa" } else { "Lưu kết quả & gửi xác nhận" } }
+                if c.act(body) { c.say("Đã lưu, kết quả tự gửi tới mọi người") }
+            }, if revise { "Lưu tỷ số mới" } else { "Lưu kết quả" } }
         }
     }
 }
 
+/// Chủ trận bấm nhầm: sửa tỷ số hoặc xoá trận trong 24 giờ.
 #[component]
-fn Confirm(m: Rc<Match>) -> Element {
+fn Fix(m: Rc<Match>) -> Element {
     let c = ctx();
-    let st = (c.st)();
-    let me = backend::identity().map(|i| i.account()).unwrap();
-    let is_player = m.players().contains(&me);
-    let confirmed = m.confirmations.get(&me).is_some_and(|v| !v.is_empty());
-    let stale = m.stale.contains(&me);
-    let mut reason = use_signal(String::new);
-    let mut disputing = use_signal(|| false);
-    let mut revising = use_signal(|| false);
-    let rules = rating::Ruleset::v1();
-    let head = st.head(&me, m.kind, &rules);
-    let (based_on, rating, games) = (head.last.cloned(), head.rating, head.games);
-    let (mid, mid2) = (m.id.clone(), m.id.clone());
-    let rev = m.result_rev;
+    let mut open = use_signal(|| false);
+    let mut ask = use_signal(|| false);
+    let mid = m.id.clone();
     rsx! {
         div { class: "card",
-            h3 { "Xác nhận kết quả" }
-            div { class: "list",
-                for p in m.players() {
-                    div { class: "item", key: "{p}",
-                        Who { p, size: 34 }
-                        span { class: "grow nm", "{st.name(&p)}" }
-                        if let Some(r) = m.disputes.get(&p) { span { class: "pill bad", "{r}" } }
-                        else if m.stale.contains(&p) { span { class: "pill warn", "Cần xác nhận lại" } }
-                        else if m.confirmations.contains_key(&p) { span { class: "pill ok", "Đã xác nhận" } }
-                        else { span { class: "pill muted", "Chưa xác nhận" } }
-                    }
-                }
-            }
-            if m.ranked { p { class: "muted small", "Trận xếp hạng chỉ tính ELO khi TẤT CẢ người chơi xác nhận. Sau đó tỷ số bị khoá." } }
-            if is_player && (!confirmed || stale) && !disputing() {
-                if stale { p { class: "small", style: "color:var(--warn)", "ELO của bạn đã thay đổi từ trận khác (ví dụ xác nhận trên máy khác). Hãy xác nhận lại." } }
-                div { class: "row",
-                    button { class: "primary grow", onclick: move |_| {
-                        let body = Body::ResultConfirmed { match_id: mid.clone(), result_rev: rev, based_on: based_on.clone(), rating, games, ruleset: 1 };
-                        if c.act(body) { c.say("Đã xác nhận") }
-                    }, Ic { n: "check" } "Đúng, xác nhận" }
-                    button { class: "danger grow", onclick: move |_| disputing.set(true), "Không đúng" }
-                }
-            }
-            if disputing() {
-                label { "Sai ở đâu?" }
-                input { value: "{reason}", placeholder: "Ví dụ: ván 2 là 19-21", oninput: move |e| reason.set(e.value()) }
-                div { class: "row", style: "margin-top:8px",
-                    button { class: "danger grow", onclick: move |_| {
-                        let r = if reason().trim().is_empty() { "Sai tỷ số".to_string() } else { reason() };
-                        if c.act(Body::ResultDisputed { match_id: mid2.clone(), result_rev: rev, reason: r }) { disputing.set(false) }
-                    }, "Gửi tranh chấp" }
-                    button { class: "grow", onclick: move |_| disputing.set(false), "Thôi" }
-                }
-            }
-            if m.owner == me && !m.result_frozen() {
-                button { class: "big", onclick: move |_| revising.set(!revising()), if revising() { "Đóng sửa kết quả" } else { "Sửa kết quả" } }
+            p { class: "muted small", "Bạn lưu trận này nên bạn sửa được trong 24 giờ. ELO của mọi người tự tính lại." }
+            div { class: "row",
+                button { class: "grow", onclick: move |_| { ask.set(false); open.set(!open()) }, if open() { "Đóng" } else { "Sửa tỷ số" } }
+                button { class: "danger grow", onclick: move |_| {
+                    if !ask() { return ask.set(true); }
+                    if c.act(Body::MatchCancelled { match_id: mid.clone() }) { c.say("Đã xoá trận, ELO trả về như cũ") }
+                }, if ask() { "Bấm lần nữa để xoá" } else { "Xoá trận" } }
             }
         }
-        if revising() { ResultForm { m: m.clone(), revise: true } }
+        if open() { ResultForm { m: m.clone(), revise: true } }
     }
 }
 
@@ -573,7 +510,7 @@ fn EloTable(m: Rc<Match>) -> Element {
                     }
                 }
             }
-            p { class: "muted small", "Kết quả đã khoá. Ai cũng kiểm tra lại được phép tính từ sổ ELO." }
+            p { class: "muted small", "ELO tính theo thứ tự giờ lưu trận. Máy nào cũng tự tính lại được từ các trận đã có." }
         }
     }
 }

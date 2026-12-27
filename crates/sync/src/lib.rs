@@ -1,5 +1,6 @@
-//! Đồng bộ ngang hàng trong cùng WiFi, không server (LOCAL_FIRST 2.4, 10.5).
+//! Đồng bộ không server của riêng mình (LOCAL_FIRST 2.4, 10.5).
 //!
+//! - **Qua Internet:** `relay`, tự động cho nhóm tạo sẵn (D24). Phần dưới là đường nối thẳng hai máy.
 //! - **Tìm nhau:** gói UDP broadcast trong mạng nội bộ (cổng 47474), chỉ là gợi ý.
 //! - **Kết nối:** TCP + mã hoá Noise (NN, ChaCha20-Poly1305). Mỗi bên ký mã băm bắt tay bằng
 //!   khoá thiết bị và gửi bằng chứng thiết bị (sự kiện DeviceAdded ký bởi khoá gốc) →
@@ -10,6 +11,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod discovery;
+pub mod relay;
 #[cfg(not(target_arch = "wasm32"))]
 mod tcp;
 #[cfg(not(target_arch = "wasm32"))]
@@ -49,6 +51,33 @@ pub fn visible_to(s: &State, e: &Event, peer: &AccountId) -> bool {
         Unfriended { other } => other == peer,
         b => b.match_id().is_some_and(|mid| s.can_view(peer, mid)),
     }
+}
+
+/// Lưu những sự kiện nhận từ máy khác. Bỏ sự kiện sai chữ ký, và trận do người lạ tự ghi tên mình vào
+/// (một máy là lưu được trận nên phải chặn ở đây). Trả số sự kiện mới.
+pub fn accept(store: &mut Store, me: &AccountId, mut evs: Vec<Event>) -> Result<usize> {
+    let mut new = 0;
+    // Bạn bè trước, để trận đi cùng lúc với lời kết bạn vẫn được nhận.
+    let invites_me = |e: &Event| matches!(e.body(), Body::MatchCreated { invited, .. } if invited.contains(me) && e.author() != *me);
+    evs.sort_by_key(|e| invites_me(e));
+    let mut st = None;
+    for e in &evs {
+        if store.has_event(&e.id)? {
+            continue;
+        }
+        if invites_me(e) {
+            if st.is_none() {
+                st = Some(State::build(store.events()?.iter()));
+            }
+            if !st.as_ref().is_some_and(|s| s.may_enlist(&e.author(), me, e.data.time_ms)) {
+                continue;
+            }
+        }
+        if let Ok(true) = store.insert(e) {
+            new += 1;
+        }
+    }
+    Ok(new)
 }
 
 /// Mã băm ảnh mà `peer` được phép nhận.
@@ -263,12 +292,7 @@ async fn exchange<L: Link, S: StoreAccess>(ch: &mut Channel<L>, store: &S, me: &
             }
             ch.send(&Msg::Want(want)).await?;
             let Msg::Events(evs) = ch.recv().await? else { bail!("mong đợi Events") };
-            for e in &evs {
-                // Sự kiện sai chữ ký bị bỏ, không làm hỏng cả phiên.
-                if let Ok(true) = store.with(|s| s.insert(e)) {
-                    rep.received_events += 1;
-                }
-            }
+            rep.received_events += store.with(|s| accept(s, &me.account(), evs))?;
         }
     }
 
@@ -426,9 +450,6 @@ mod tests {
                 },
             )
             .unwrap();
-        sync(&mut a, &mut b);
-        b.store.append(&b.id, Body::InviteAccepted { match_id: mid.clone() }).unwrap();
-        sync(&mut b, &mut a);
         let (aa, bb) = (a.id.account(), b.id.account());
         for body in [
             Body::TeamsSet {
@@ -464,7 +485,7 @@ mod tests {
         assert_eq!(ra.sent_blobs, 1);
         assert!(b.store.has_blob(&photo));
         assert!(!b.store.has_blob(&video), "video gốc không bao giờ được gửi");
-        assert_eq!(st(&b).matches[&mid].phase, badminton_core::Phase::WaitingConfirm);
+        assert_eq!(st(&b).matches[&mid].phase, badminton_core::Phase::Confirmed);
 
         // B chuyển tiếp cho C (bạn của người chơi B) — C xem được trận và ảnh.
         sync(&mut b, &mut c);
@@ -478,6 +499,29 @@ mod tests {
         let sx = st(&x);
         assert!(sx.matches.is_empty());
         assert!(!x.store.has_blob(&photo));
+    }
+
+    /// Người lạ cùng WiFi tự ghi tên mình vào trận xếp hạng → máy mình không nhận.
+    #[test]
+    fn stranger_cannot_put_me_in_a_match() {
+        let (mut x, mut v) = (node("ke-la"), node("nan-nhan"));
+        let mid = badminton_core::event::new_match_id();
+        x.store
+            .append(
+                &x.id,
+                Body::MatchCreated {
+                    match_id: mid.clone(),
+                    kind: Kind::Singles,
+                    ranked: true,
+                    mode: Mode::Referee,
+                    format: Format::bwf(Kind::Singles),
+                    invited: vec![v.id.account()],
+                    owner_plays: true,
+                },
+            )
+            .unwrap();
+        sync(&mut x, &mut v);
+        assert!(st(&v).matches.is_empty());
     }
 
     #[test]

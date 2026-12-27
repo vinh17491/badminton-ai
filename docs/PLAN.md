@@ -23,9 +23,9 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | D8 | Chỉ clone nông 3 repo cần thiết vào `research/`. |
 | D9 | **Rust cho toàn bộ** (lõi, nghiệp vụ, đồng bộ, UI Dioxus). Chỉ camera dùng bridge Swift/Kotlin mỏng. ~~AI không chạy trên điện thoại~~ → thay bởi D11. |
 | D10 | ~~Build iOS cần Mac thật~~ → thay bởi D15. |
-| D11 | **Không server, không VPS, không tốn tiền.** Local-first, đồng bộ P2P trong WiFi, nhật ký sự kiện có chữ ký. Phân tích trên máy (hoặc trạm laptop khi chủ trận chọn gửi). |
+| D11 | **Không server, không VPS, không tốn tiền.** Local-first, ~~đồng bộ P2P trong WiFi~~ (D24), nhật ký sự kiện có chữ ký. Phân tích trên máy (hoặc trạm laptop khi chủ trận chọn gửi). |
 | D12 | **Mô hình game:** tài khoản cố định `Tên#TAG`, kết bạn, chủ trận chỉ mời bạn bè, chỉ người chơi trong trận + bạn bè của họ xem được trận. |
-| D13 | Trận xếp hạng tính ELO khi **tất cả người chơi xác nhận**. Sổ ELO cá nhân dạng chuỗi, **số nguyên, tính tất định**, bộ luật có phiên bản. |
+| D13 | ~~Trận xếp hạng tính ELO khi tất cả người chơi xác nhận~~ (D23). Sổ ELO cá nhân dạng chuỗi, **số nguyên, tính tất định**, bộ luật có phiên bản. |
 | D14 | Hai chế độ: **Quay tự động** / **Tự bấm điểm** (thêm video sau được). Không gì tự phân tích. Bảng tin có nhãn trạng thái + nút icon + nhấn giữ 0.5 giây để thả cảm xúc. |
 | D15 | **iOS không tốn tiền:** build IPA chưa ký trên GitHub Actions (macOS, repo công khai), chủ dự án tự ký & cài bằng Sideloadly/AltStore với Apple ID miễn phí (ký lại mỗi 7 ngày). Android: APK ký khoá tạm trong CI. |
 | D16 | **Đồng bộ:** tìm máy bằng UDP broadcast (cổng 47474) + nhập IP:cổng thủ công; truyền bằng TCP + mã hoá Noise (NN, ChaCha20-Poly1305), xác thực bằng chữ ký thiết bị trên mã băm bắt tay. Thay cho ứng viên mDNS + QUIC/iroh (nhẹ hơn, ít phụ thuộc). |
@@ -35,6 +35,8 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | D20 | **Giao diện kiểu client game** (chủ dự án: "đẹp như Valorant / Liên Minh"). ~~Nền mực xanh, vàng cho hành động chính, đội A màu ngọc, đội B màu san hô.~~ (thay bằng D21) Icon, huy hiệu, hạng, sân cầu là **SVG tự vẽ**; không dùng hình hay logo của Riot. Không blur ~~, không ảnh nền~~ (D21), để máy yếu vẫn mượt. Font Saira Condensed (OFL) nhúng sẵn. Tên hạng hiển thị tiếng Việt (Tân Binh → Đại Cao Thủ), tên trong bộ luật ELO v1 giữ nguyên. Thống kê, huy chương, cơ hội thắng tính tại máy từ dữ liệu sẵn có, không thêm sự kiện mới. |
 | D21 | **Giao diện sáng kiểu FIFA + thẻ người chơi** (chủ dự án: D20 "quá tối khó thấy khó nhìn"). Nền là ảnh nhà thi đấu phủ màu thảm xanh, khối trắng chữ mực, vàng cho hành động chính, đội A xanh dương, đội B hồng cánh sen. Mỗi người có **ảnh nền vận động viên** (tự đổi được), câu nói, lối đánh, tay thuận. **Vòng chỉ số sáu nhánh**, hai bảng tách rõ: *Thực chiến* tính từ trận đã xác nhận (thiếu dữ liệu thì để trống, giữ A11) và *Tự chấm* (ghi rõ là tự chấm). Ảnh lấy từ Wikimedia Commons có giấy phép dùng lại, luôn kèm nguồn (`apps/app/assets/photos/CREDITS.md` và mục Nguồn ảnh trong app). Không dùng hình của EA/FIFA/Riot. |
 | D22 | **Gói sống động** (chủ dự án: "tự động hoá mọi thứ, không hỏi"): thẻ khoe (ảnh trận hoặc thẻ người chơi để gửi Zalo, **chỉ gửi khi người dùng bấm**, luôn ghi nguồn ảnh), âm thanh + rung + đọc điểm (tổng hợp tại máy, không file nhạc; đọc điểm mặc định tắt), màn lên hạng, kình địch và thành tích đối đầu, nhiệm vụ tuần mở khung thẻ, bảng mùa theo tháng. Tất cả suy ra từ trận đã xác nhận, **không thêm sự kiện, không đặt lại ELO** (giữ A8). Mốc tuần/tháng theo giờ Việt Nam. Phần gọi trình duyệt là một file JS nhỏ `fx.js`, mọi phép tính ở Rust. |
+| D23 | **Một máy lo hết trận** (chủ dự án: "chỉ cần 1 máy ấn giùm 2 bên", công bằng do người chơi tự quản). Chủ trận chọn người, xếp đội, bấm điểm, lưu là xong: không mời, không tham gia, không xác nhận. ELO tính ngay. Chủ trận sửa hoặc xoá được trong **24 giờ**, sau đó khoá. ELO tính theo thứ tự (giờ lưu, id trận) trên mọi trận đã có, trận về muộn thì tính lại. Thay phần xác nhận của D13. |
+| D24 | **Tự đồng bộ qua Internet, không quét mã** (chủ dự án: tự động, miễn phí, không đăng ký). Dùng 4 trạm chuyển tin Nostr công cộng, mọi thứ **mã hoá trước khi gửi**, trạm không đọc được. Dữ liệu gốc vẫn ở máy từng người; trạm mất thì máy nào còn sẽ gửi lại. Không dùng GitHub làm nơi nhận vì phải nhúng khoá ghi vào web công khai, ai cũng lấy được. Chỉ cho nhóm tài khoản tạo sẵn; không gửi ảnh, video. Nối WiFi/QR giữ làm dự phòng. Thay "chỉ trong WiFi" của D11. |
 
 ## 3. Lộ trình
 
@@ -57,12 +59,13 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | G3 | Giao diện kiểu game (D20) | ✅ Chạy thật trên trình duyệt máy tính ở cỡ điện thoại · chưa xem trên điện thoại thật |
 | G4 | Giao diện sáng, ảnh nền từng người, vòng chỉ số (D21) | ✅ Chạy thật trên trình duyệt máy tính (320 px đến 1280 px) · chưa xem trên điện thoại thật |
 | G5 | Thẻ khoe, âm thanh, lên hạng, kình địch, nhiệm vụ tuần, mùa tháng (D22) | ✅ Chạy thật trên trình duyệt máy tính · chưa nghe/gửi thử trên điện thoại thật |
+| G6 | Một máy lo hết trận (D23), tự đồng bộ qua Internet (D24) | ✅ Chạy thật 5 máy trên trình duyệt + bản Windows qua trạm thật · chưa thử điện thoại thật |
 | H | Nối bản web với bản cài (để laptop phân tích video của trận tạo trên web) | Chưa |
 | Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 
 ## 4. Trạng thái code (2026-12-22)
 
-**Xong:** 10 crate + app, 66 test pass + 2 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
+**Xong:** 10 crate + app, 72 test pass + 2 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
 
 **Hạn chế đã biết:**
 - Chưa test video iPhone thật; chưa đo sai số vị trí (mục tiêu < 30cm); đánh đôi chưa test video thật.
@@ -80,7 +83,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 - Phân tích trên điện thoại: thời gian và nhiệt độ **chưa đo**.
 - Dioxus chưa có API camera → cần bridge Kotlin/Swift; chưa PoC.
 - iOS: không chạy ngầm (chỉ đồng bộ khi mở app); cần Mac để build.
-- Không server → không có bảng xếp hạng toàn cầu; dữ liệu cập nhật khi gặp nhau cùng WiFi.
+- Không server → không có bảng xếp hạng toàn cầu; nhóm tạo sẵn cập nhật khi mở app có mạng, người ngoài nhóm khi nối thẳng hai máy.
 
 ## 6. Lịch sử
 - **v0 (2026-12-21, đã bỏ):** server Axum + PostgreSQL + GPU server + upload cloud. Thay bằng local-first (D11).
