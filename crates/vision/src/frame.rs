@@ -52,6 +52,38 @@ impl Frame {
         out
     }
 
+    /// Lấy mẫu song tuyến trên lưới toạ độ `xs` × `ys`, gọi `put(hàng, cột, bgr)` cho điểm nằm
+    /// trong ảnh (điểm ngoài ảnh bị bỏ qua). Cùng công thức với [`Frame::sample`] nhưng tính sẵn
+    /// chỉ số cột nên nhanh hơn nhiều.
+    #[inline]
+    pub fn sample_grid(&self, xs: &[f32], ys: &[f32], mut put: impl FnMut(usize, usize, [f32; 3])) {
+        let axis = |v: f32, n: usize| {
+            (v >= 0.0 && v <= (n - 1) as f32).then(|| {
+                let a = v.floor() as usize;
+                (a, (a + 1).min(n - 1), v - a as f32)
+            })
+        };
+        let cols: Vec<(usize, usize, usize, f32)> = xs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &x)| axis(x, self.width).map(|(a, b, f)| (i, a * 3, b * 3, f)))
+            .collect();
+        let stride = self.width * 3;
+        for (row, &y) in ys.iter().enumerate() {
+            let Some((y0, y1, fy)) = axis(y, self.height) else { continue };
+            let (top, bot) = (&self.data[y0 * stride..][..stride], &self.data[y1 * stride..][..stride]);
+            for &(col, x0, x1, fx) in &cols {
+                let (a, b): (&[u8], &[u8]) = (&top[x0..x0 + 3], &top[x1..x1 + 3]);
+                let (c, d): (&[u8], &[u8]) = (&bot[x0..x0 + 3], &bot[x1..x1 + 3]);
+                put(row, col, std::array::from_fn(|k| {
+                    let t = a[k] as f32 * (1.0 - fx) + b[k] as f32 * fx;
+                    let b = c[k] as f32 * (1.0 - fx) + d[k] as f32 * fx;
+                    t * (1.0 - fy) + b * fy
+                }));
+            }
+        }
+    }
+
     pub fn line(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, c: Bgr, thick: i64) {
         let steps = ((x1 - x0).abs().max((y1 - y0).abs()).ceil() as usize).max(1);
         let r = thick / 2;
@@ -100,6 +132,22 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_matches_single_sample() {
+        let mut f = Frame::new(7, 5, [0, 0, 0]);
+        for (i, v) in f.data.iter_mut().enumerate() {
+            *v = (i * 37 % 251) as u8;
+        }
+        let xs = [-0.5, 0.0, 0.4, 3.3, 6.0, 6.01];
+        let ys = [-1.0, 0.7, 2.0, 4.0, 4.5];
+        let mut n = 0;
+        f.sample_grid(&xs, &ys, |r, c, px| {
+            assert_eq!(px, f.sample(xs[c], ys[r], [9; 3]));
+            n += 1;
+        });
+        assert_eq!(n, 4 * 3, "điểm ngoài ảnh phải bị bỏ");
+    }
 
     #[test]
     fn bilinear_midpoint() {

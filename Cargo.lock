@@ -6968,6 +6968,7 @@ dependencies = [
  "anyhow",
  "ort",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
