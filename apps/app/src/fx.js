@@ -20,7 +20,8 @@
   scan(document.body);
   // Máy yếu: đo tốc độ vẽ vài lần sau khi mở, chậm hẳn thì chuyển sang chế độ nhẹ và nhớ lại.
   const root = document.documentElement;
-  if (Date.now() - localStorage.getItem("bmLite") < 3 * 864e5) root.classList.add("lite");
+  const mem = (v) => { try { return v ? localStorage.setItem("bmLite", v) : localStorage.getItem("bmLite"); } catch { return 0; } };
+  if (Date.now() - mem() < 3 * 864e5) root.classList.add("lite");
   const probe = (left, slow) => setTimeout(() => {
     if (document.hidden || still()) return probe(left, slow);
     let n = 0, t0 = performance.now();
@@ -29,7 +30,7 @@
       if (t - t0 < 1500) return requestAnimationFrame(f);
       slow += n / 1.5 < 26;
       if (left > 1) return probe(left - 1, slow);
-      if (slow >= 2) { root.classList.add("lite"); localStorage.setItem("bmLite", Date.now()); }
+      if (slow >= 2) { root.classList.add("lite"); mem(Date.now()); }
     };
     requestAnimationFrame(f);
   }, 2500);
