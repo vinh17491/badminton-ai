@@ -1,7 +1,8 @@
 use std::path::Path;
-use vision::{Device, PersonDetector, video::VideoReader};
+use vision::{Device, PersonDetector, video::{ReadOpts, VideoReader, probe}};
 fn main() -> anyhow::Result<()> {
-    let mut r = VideoReader::open(Path::new("videos/sample_short.mp4"), 5.0, Some(0.1), None)?;
+    let video = Path::new("videos/sample_short.mp4");
+    let mut r = VideoReader::open(video, &probe(video)?, ReadOpts { start_s: 5.0, max_frames: Some(1), ..Default::default() })?;
     let (_, f) = r.next_frame()?.unwrap();
     let mut d = PersonDetector::load(Path::new("models/yolox_m_humanart.onnx"), Device::Cpu)?;
     d.score_thr = 0.0;

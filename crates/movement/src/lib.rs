@@ -26,8 +26,12 @@ pub struct Config {
     pub max_speed_mps: f64,
     /// Khoảng trống dài hơn ngưỡng này cắt đoạn: không cộng quãng đường qua khoảng trống.
     pub max_gap_s: f64,
-    /// Số mẫu của cửa sổ trung bình trượt để khử rung (lẻ, 1 = tắt).
-    pub smooth_window: usize,
+    /// Khử rung: mỗi điểm lấy trung bình các mẫu cách nó không quá chừng này giây (0 = tắt).
+    /// Tính theo thời gian để video 15 hay 60 khung/giây cho cùng kết quả.
+    pub smooth_half_s: f64,
+    /// Khi kiểm tra bước nhảy, hai mẫu gần nhau hơn mức này được coi như cách nhau chừng này:
+    /// ở 60 khung/giây, sai số đo vài cm đã "nhanh" hơn 8 m/s.
+    pub min_jump_dt_s: f64,
     /// Tỷ lệ thời gian đo được tối thiểu để công bố chỉ số.
     pub min_measured_fraction: f64,
     /// Kích thước ô heatmap (m).
@@ -44,7 +48,8 @@ impl Default for Config {
             min_confidence: 0.5,
             max_speed_mps: 8.0,
             max_gap_s: 0.5,
-            smooth_window: 5,
+            smooth_half_s: 0.15,
+            min_jump_dt_s: 1.0 / 15.0,
             min_measured_fraction: 0.6,
             heatmap_cell_m: 0.5,
             min_step_m: 0.15,
@@ -132,24 +137,13 @@ pub fn analyze(samples: &[Sample], cfg: &Config) -> Report {
 
     // 2. Loại bước nhảy phi lý (ID switch, nhận nhầm người) trước khi khử rung.
     let mut rejected = 0;
-    for seg in segments.iter_mut() {
-        let mut kept: Vec<(f64, Point2)> = Vec::with_capacity(seg.len());
-        for &(t, p) in seg.iter() {
-            if let Some(&(lt, lp)) = kept.last() {
-                let dt = t - lt;
-                if dt <= 0.0 || lp.dist(p) / dt > cfg.max_speed_mps {
-                    rejected += 1;
-                    continue;
-                }
-            }
-            kept.push((t, p));
-        }
-        *seg = kept;
+    let mut clean: Vec<Vec<(f64, Point2)>> = Vec::new();
+    for seg in &segments {
+        rejected += split_jumps(seg, cfg, &mut clean);
     }
 
     // 3. Khử rung trong từng đoạn.
-    let smoothed: Vec<Vec<(f64, Point2)>> =
-        segments.iter().map(|s| smooth(s, cfg.smooth_window.max(1))).collect();
+    let smoothed: Vec<Vec<(f64, Point2)>> = clean.iter().map(|s| smooth(s, cfg.smooth_half_s)).collect();
 
     let measured_s: f64 = smoothed
         .iter()
@@ -197,16 +191,28 @@ pub fn analyze(samples: &[Sample], cfg: &Config) -> Report {
         }
         // Phần dư cuối đoạn (< min_step_m) là di chuyển thật, chỉ cộng một lần.
         distance += anchor.dist(seg[seg.len() - 1].1);
-        // Tốc độ đo trên cửa sổ ≥ speed_window_s.
+        // Tốc độ đo trên cửa sổ ≥ speed_window_s. Bỏ hai đầu đoạn và chỗ mất mẫu: ở đó không đủ
+        // mẫu để khử rung, sai số vài chục cm sẽ thành "tốc độ nhanh nhất".
+        let (first, last) = (seg[0].0 + cfg.smooth_half_s, seg[seg.len() - 1].0 - cfg.smooth_half_s);
+        let mid: Vec<_> = seg.iter().filter(|p| p.0 >= first && p.0 <= last).collect();
+        let mut steps: Vec<f64> = seg.windows(2).map(|w| w[1].0 - w[0].0).collect();
+        steps.sort_by(f64::total_cmp);
+        let hole = 1.5 * steps[steps.len() / 2];
         let mut j = 0;
-        for i in 0..seg.len() {
-            while j < seg.len() && seg[j].0 - seg[i].0 < cfg.speed_window_s {
+        let mut whole_from = 0; // từ mẫu này tới mẫu j không bị hụt
+        for i in 0..mid.len() {
+            while j < mid.len() && mid[j].0 - mid[i].0 < cfg.speed_window_s {
                 j += 1;
+                if j < mid.len() && mid[j].0 - mid[j - 1].0 > hole {
+                    whole_from = j;
+                }
             }
-            if j >= seg.len() {
+            if j >= mid.len() {
                 break;
             }
-            max_speed = max_speed.max(seg[i].1.dist(seg[j].1) / (seg[j].0 - seg[i].0));
+            if i >= whole_from {
+                max_speed = max_speed.max(mid[i].1.dist(mid[j].1) / (mid[j].0 - mid[i].0));
+            }
         }
         for w in seg.windows(2) {
             let ((t0, p0), (t1, p1)) = (w[0], w[1]);
@@ -275,18 +281,71 @@ fn zone_of(p: Point2, side: Side) -> (usize, usize) {
     (row.min(2), col.min(2))
 }
 
-fn smooth(seg: &[(f64, Point2)], window: usize) -> Vec<(f64, Point2)> {
-    if window <= 1 || seg.len() < 3 {
+/// Bỏ các mẫu nhảy xa hơn sức người, chờ tới khi vị trí quay lại chỗ chạy tới được. Riêng khi các
+/// mẫu "nhảy" ở cách hẳn một quãng và ăn khớp với nhau thì đó là người khác hoặc bắt lại sau khi
+/// lạc: cắt sang đoạn mới, không nối hai chỗ thành một cú chạy. Trả về số mẫu bị bỏ.
+fn split_jumps(seg: &[(f64, Point2)], cfg: &Config, out: &mut Vec<Vec<(f64, Point2)>>) -> usize {
+    const NEW_PLACE: usize = 3;
+    /// Chân trụ và chân bước cách nhau tới hơn 1 m, nên lệch dưới mức này vẫn có thể là cùng người.
+    const FAR_M: f64 = 1.5;
+    let reachable = |a: &(f64, Point2), b: &(f64, Point2)| {
+        let dt = b.0 - a.0;
+        dt > 0.0 && a.1.dist(b.1) <= cfg.max_speed_mps * dt.max(cfg.min_jump_dt_s)
+    };
+    let mut rejected = 0;
+    let mut kept: Vec<(f64, Point2)> = Vec::with_capacity(seg.len());
+    let mut other: Vec<(f64, Point2)> = Vec::new();
+    for s in seg {
+        let Some(k) = kept.last() else {
+            kept.push(*s);
+            continue;
+        };
+        let far = k.1.dist(s.1) >= FAR_M;
+        // Ở xa thì so với lúc bắt đầu nhảy: đợi đủ lâu thì chỗ nào cũng "chạy tới được".
+        let waited = if far && !other.is_empty() { s.0 - other[0].0 } else { 0.0 };
+        if reachable(&(k.0 + waited, k.1), s) {
+            rejected += other.len();
+            other.clear();
+            kept.push(*s);
+            continue;
+        }
+        if !far || other.last().is_some_and(|o| !reachable(o, s)) {
+            rejected += other.len() + !far as usize;
+            other.clear();
+        }
+        if far {
+            other.push(*s);
+            if other.len() >= NEW_PLACE {
+                out.push(std::mem::replace(&mut kept, std::mem::take(&mut other)));
+            }
+        }
+    }
+    rejected += other.len();
+    if !kept.is_empty() {
+        out.push(kept);
+    }
+    rejected
+}
+
+fn smooth(seg: &[(f64, Point2)], half_s: f64) -> Vec<(f64, Point2)> {
+    if half_s <= 0.0 || seg.len() < 3 {
         return seg.to_vec();
     }
-    let half = window / 2;
-    (0..seg.len())
-        .map(|i| {
-            let lo = i.saturating_sub(half);
-            let hi = (i + half + 1).min(seg.len());
+    let (first, last) = (seg[0].0, seg[seg.len() - 1].0);
+    let (mut lo, mut hi) = (0, 0);
+    seg.iter()
+        .map(|&(t, _)| {
+            // Hẹp dần ở hai đầu đoạn để cửa sổ luôn cân: lệch một phía sẽ làm ngắn quãng đường.
+            let half = half_s.min(t - first).min(last - t) + 1e-9;
+            while seg[lo].0 < t - half {
+                lo += 1;
+            }
+            while hi < seg.len() && seg[hi].0 <= t + half {
+                hi += 1;
+            }
             let n = (hi - lo) as f64;
             let (sx, sy) = seg[lo..hi].iter().fold((0.0, 0.0), |a, (_, p)| (a.0 + p.x, a.1 + p.y));
-            (seg[i].0, Point2::new(sx / n, sy / n))
+            (t, Point2::new(sx / n, sy / n))
         })
         .collect()
 }
@@ -394,5 +453,43 @@ mod tests {
         assert!(m.zones.share[2][0] > 0.99, "{:?}", m.zones.share);
         let total: f64 = m.heatmap.seconds.iter().sum();
         assert!((total - 2.0).abs() < 0.05);
+    }
+
+    /// Chạy qua lại 2 m theo hình sin, vị trí đo rung ngẫu nhiên vài cm, ở tần số khung bất kỳ.
+    fn noisy_run(fps: f64, secs: f64) -> Vec<Sample> {
+        let mut seed = 7u32;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((seed >> 8) as f64 / (1u32 << 24) as f64 - 0.5) * 0.24
+        };
+        (0..(secs * fps) as usize)
+            .map(|i| {
+                let t = i as f64 / fps;
+                Sample { t, pos: Some(Point2::new(3.0 + (t * 1.5).sin() + noise(), 3.0 + noise())), confidence: 0.9 }
+            })
+            .collect()
+    }
+
+    /// Lỗi cũ: khử rung theo SỐ MẪU nên cùng một pha chạy, video 60 khung/giây ra quãng đường
+    /// dài hơn hẳn 15 khung/giây và bị loại oan hàng loạt vị trí.
+    #[test]
+    fn distance_does_not_depend_on_frame_rate() {
+        let (a, qa) = measured(analyze(&noisy_run(15.0, 60.0), &Config::default()));
+        let (b, qb) = measured(analyze(&noisy_run(60.0, 60.0), &Config::default()));
+        assert!((a.distance_m / b.distance_m - 1.0).abs() < 0.1, "15 fps {:.1} m, 60 fps {:.1} m", a.distance_m, b.distance_m);
+        assert!((a.max_speed_mps - b.max_speed_mps).abs() < 0.8, "{:.2} / {:.2} m/s", a.max_speed_mps, b.max_speed_mps);
+        assert!(qa.rejected_jumps + qb.rejected_jumps < 10, "{} / {}", qa.rejected_jumps, qb.rejected_jumps);
+    }
+
+    /// Lỗi cũ: tracker chuyển sang người khác cách 3 m thì vài khung sau quãng nhảy được chấp
+    /// nhận như một cú chạy 8 m/s: thêm 3 m ảo và một "tốc độ nhanh nhất" bịa.
+    #[test]
+    fn switching_person_does_not_add_distance_or_top_speed() {
+        let s: Vec<Sample> = (0..150)
+            .map(|i| Sample { t: i as f64 / 15.0, pos: Some(Point2::new(if i < 75 { 1.0 } else { 4.0 }, 3.0)), confidence: 0.9 })
+            .collect();
+        let (m, _) = measured(analyze(&s, &Config::default()));
+        assert!(m.distance_m < 0.2, "{} m", m.distance_m);
+        assert!(m.max_speed_mps < 0.5, "{} m/s", m.max_speed_mps);
     }
 }

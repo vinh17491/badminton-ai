@@ -12,6 +12,9 @@ pub struct CourtFile {
     pub version: u32,
     pub video: String,
     pub at_s: f64,
+    /// Nhận dạng nội dung video đã bấm góc (file cũ không có).
+    #[serde(default)]
+    pub video_hash: Option<String>,
     pub image_width: usize,
     pub image_height: usize,
     /// Thứ tự: gần-trái, gần-phải, xa-phải, xa-trái (4 góc sân ĐÔI).

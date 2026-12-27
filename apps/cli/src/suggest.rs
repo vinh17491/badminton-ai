@@ -1,13 +1,17 @@
 //! `badminton suggest <thư_mục_kết_quả>` — gợi ý ảnh đáng lưu từ kết quả `analyze`.
 //!
 //! Đọc tracks.csv, tìm khoảnh khắc đáng xem của từng người (bứt tốc nhanh nhất, lùi sâu nhất,
-//! lên lưới gần nhất, di chuyển ngang rộng nhất), thêm vài ảnh rải đều, rồi cắt JPEG từ
-//! overlay.mp4. Ghi suggestions.json: [{t, file, caption, recommended}].
+//! lên lưới gần nhất, di chuyển ngang rộng nhất), thêm vài ảnh rải đều, rồi lấy đúng khung hình
+//! đó từ video gốc và vẽ khung xương từ mốc phân tích lên (không cần overlay.mp4 của cả trận).
+//! Ghi suggestions.json: [{t, file, caption, recommended}].
 
+use crate::checkpoint::Store;
+use crate::tracks;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use vision::video::{ReadOpts, VideoReader, probe, save_image};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Suggestion {
@@ -50,6 +54,7 @@ fn pick(rows: &[Row], n_total: usize, min_gap: f64, max_speed: &BTreeMap<u32, f6
     let mut picks: Vec<(f64, String, bool)> = Vec::new();
     let far_enough = |picks: &Vec<(f64, String, bool)>, t: f64| picks.iter().all(|p| (p.0 - t).abs() >= min_gap);
 
+    let mut per_player: Vec<Vec<(f64, String)>> = Vec::new();
     for (pid, v) in &by_player {
         if v.len() < 10 {
             continue;
@@ -103,9 +108,14 @@ fn pick(rows: &[Row], n_total: usize, min_gap: f64, max_speed: &BTreeMap<u32, f6
         if let Some(r) = widest {
             cands.push((r.t, format!("Người {pid}: di chuyển ngang rộng nhất")));
         }
-        for (t, c) in cands {
-            if far_enough(&picks, t) {
-                picks.push((t, c, true));
+        per_player.push(cands);
+    }
+    // Lần lượt mỗi người một ảnh, để đánh đôi (4 người) không vượt số ảnh yêu cầu và không ai
+    // bị bỏ sót.
+    for k in 0..4 {
+        for cands in &per_player {
+            if let Some((t, c)) = cands.get(k).filter(|c| picks.len() < n_total && far_enough(&picks, c.0)) {
+                picks.push((*t, c.clone(), true));
             }
         }
     }
@@ -136,36 +146,67 @@ fn read_max_speed(p: &Path) -> BTreeMap<u32, f64> {
         .collect()
 }
 
+/// Video gốc + kết quả nhận diện, để lấy một khung hình đã vẽ.
+struct Annotated {
+    path: std::path::PathBuf,
+    info: vision::video::VideoInfo,
+    inv: court::Homography,
+    frames: Vec<crate::checkpoint::People>,
+    tracks: tracks::Tracks,
+}
+
+impl Annotated {
+    fn open(dir: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(dir.join("movement.json")).context("thiếu movement.json (chạy analyze trước)")?;
+        let v: serde_json::Value = serde_json::from_str(&text)?;
+        let path = std::path::PathBuf::from(v["video"].as_str().context("movement.json thiếu video")?);
+        if !path.is_file() {
+            bail!("không còn video gốc {}", path.display());
+        }
+        let (store, key) = Store::existing(dir)?;
+        let h = court::Homography::from_doubles_corners(key.corners_px)?;
+        let frames = store.load_all()?;
+        let per_side = if v["mode"] == "doubles" { 2 } else { 1 };
+        Ok(Self {
+            info: probe(&path)?,
+            path,
+            inv: h.inverse().context("homography không khả nghịch")?,
+            tracks: tracks::follow(&frames, &h, per_side, key.start_s, key.fps),
+            frames,
+        })
+    }
+
+    fn shot(&self, t: f64) -> Result<vision::frame::Frame> {
+        let tr = &self.tracks;
+        let i = (((t - tr.start_s) * tr.fps).round().max(0.0) as usize).min(self.frames.len() - 1);
+        let opts = ReadOpts { max_frames: Some(1), fps: Some(tr.fps), ..crate::from_frame(tr.start_s, tr.fps, i as u64) };
+        let (_, mut f) = VideoReader::open(&self.path, &self.info, opts)?.next_frame()?.context("video không có khung này")?;
+        tr.draw(&mut f, &self.inv, &self.frames[i], i);
+        Ok(f)
+    }
+}
+
 pub fn run(dir: &Path, n_total: usize) -> Result<Vec<Suggestion>> {
     let rows = read_tracks(&dir.join("tracks.csv"))?;
     if rows.is_empty() {
         bail!("tracks.csv trống — không có gì để gợi ý");
     }
-    let video: PathBuf = {
-        let o = dir.join("overlay.mp4");
-        if o.is_file() {
-            o
-        } else {
-            bail!("thiếu overlay.mp4 (chạy analyze không có --no-video)");
-        }
-    };
+    let video = Annotated::open(dir)?;
     let out = dir.join("suggestions");
+    std::fs::remove_dir_all(&out).ok();
     std::fs::create_dir_all(&out)?;
     let mut res = Vec::new();
     let max_speed = read_max_speed(&dir.join("movement.json"));
     for (i, (t, caption, rec)) in pick(&rows, n_total, 2.0, &max_speed).into_iter().enumerate() {
         let file = format!("s{i:02}.jpg");
-        let st = std::process::Command::new("ffmpeg")
-            .args(["-v", "error", "-y", "-ss", &format!("{t:.3}"), "-i"])
-            .arg(&video)
-            .args(["-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "4"])
-            .arg(out.join(&file))
-            .status()
-            .context("chạy ffmpeg")?;
-        if !st.success() {
+        if let Err(e) = video.shot(t).and_then(|f| save_image(&f, &out.join(&file), 1280)) {
+            eprintln!("bỏ ảnh ở giây {t:.1}: {e:#}");
             continue;
         }
         res.push(Suggestion { t, file: format!("suggestions/{file}"), caption, recommended: rec });
+    }
+    if res.is_empty() {
+        bail!("không lấy được ảnh nào từ video");
     }
     std::fs::write(dir.join("suggestions.json"), serde_json::to_string_pretty(&res)?)?;
     println!("Đã gợi ý {} ảnh ({} nên giữ) → {}", res.len(), res.iter().filter(|s| s.recommended).count(), dir.join("suggestions.json").display());
@@ -191,6 +232,25 @@ mod tests {
         assert!(p.len() <= 8);
         for w in p.windows(2) {
             assert!(w[1].0 - w[0].0 >= 2.0 - 1e-9);
+        }
+    }
+
+    /// Lỗi cũ: đánh đôi có 4 người × 4 khoảnh khắc nên ra 16 ảnh dù chỉ xin 12.
+    #[test]
+    fn doubles_stays_within_requested_count() {
+        let mut rows = Vec::new();
+        for i in 0..3000 {
+            let t = i as f64 * 0.1;
+            for player in 1..=4u32 {
+                let k = t / 7.0 + player as f64 * 1.7;
+                let y = 3.3 + 3.0 * (k * 1.3).sin() + if player > 2 { 6.7 } else { 0.0 };
+                rows.push(Row { t, player, x: 3.0 + 2.9 * k.cos(), y, conf: 0.9 });
+            }
+        }
+        let p = pick(&rows, 12, 2.0, &BTreeMap::new());
+        assert_eq!(p.len(), 12);
+        for n in 1..=4 {
+            assert!(p.iter().any(|x| x.1.starts_with(&format!("Người {n}"))), "thiếu người {n}: {p:?}");
         }
     }
 }

@@ -101,6 +101,8 @@ pub enum CalibrationError {
     Degenerate,
     /// Bốn điểm không tạo thành tứ giác lồi theo đúng thứ tự góc.
     NotConvex,
+    /// Bốn điểm đúng hình sân nhưng bấm lộn trái/phải hoặc gần/xa.
+    WrongOrder,
 }
 
 impl std::fmt::Display for CalibrationError {
@@ -110,6 +112,10 @@ impl std::fmt::Display for CalibrationError {
             Self::NotConvex => write!(
                 f,
                 "4 góc sân không tạo tứ giác lồi; hãy bấm theo thứ tự gần-trái, gần-phải, xa-phải, xa-trái"
+            ),
+            Self::WrongOrder => write!(
+                f,
+                "góc sân bấm lộn trái/phải hoặc gần/xa; hãy bấm theo thứ tự gần-trái, gần-phải, xa-phải, xa-trái"
             ),
         }
     }
@@ -150,7 +156,16 @@ impl Homography {
     }
 
     /// Hiệu chỉnh từ 4 góc sân đôi bấm trên ảnh (thứ tự như [`DOUBLES_CORNERS`]).
+    ///
+    /// Bắt đầu nhầm góc vẫn ra một tứ giác lồi hợp lệ nhưng sân bị lật gương hoặc quay ngược,
+    /// mọi số liệu trái/phải, gần/xa sai mà không ai biết. Máy quay đặt sau baseline nên phía gần
+    /// phải nằm dưới, bên trái phải nằm bên trái.
     pub fn from_doubles_corners(image_corners: [Point2; 4]) -> Result<Self, CalibrationError> {
+        check_quad(&image_corners)?;
+        let [nl, nr, fr, fl] = image_corners;
+        if nl.y + nr.y <= fl.y + fr.y || nl.x + fl.x >= nr.x + fr.x {
+            return Err(CalibrationError::WrongOrder);
+        }
         Self::from_4_points(image_corners, DOUBLES_CORNERS)
     }
 
@@ -318,6 +333,15 @@ mod tests {
         let c = perspective_corners();
         let bow_tie = [c[0], c[2], c[1], c[3]];
         assert_eq!(Homography::from_doubles_corners(bow_tie), Err(CalibrationError::NotConvex));
+    }
+
+    /// Lỗi cũ: bấm bắt đầu từ góc phải (hoặc từ phía xa) vẫn được nhận, sân bị lật.
+    #[test]
+    fn rejects_mirrored_or_upside_down_corners() {
+        let [nl, nr, fr, fl] = perspective_corners();
+        for bad in [[nr, nl, fl, fr], [fr, fl, nl, nr], [fl, fr, nr, nl], [nr, fr, fl, nl]] {
+            assert_eq!(Homography::from_doubles_corners(bad), Err(CalibrationError::WrongOrder));
+        }
     }
 
     #[test]

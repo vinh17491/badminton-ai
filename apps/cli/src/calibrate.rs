@@ -9,7 +9,7 @@ use court::{CalibrationError, Point2, court_lines};
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Window, WindowOptions};
 use std::path::{Path, PathBuf};
 use vision::frame::{Bgr, Frame};
-use vision::video::VideoReader;
+use vision::video::{ReadOpts, VideoReader, probe, save_image};
 
 pub const CORNER_COLORS: [Bgr; 4] = [[0, 165, 255], [255, 120, 0], [60, 220, 60], [220, 60, 220]];
 const COLOR_NAMES: [&str; 4] = ["cam", "xanh dương", "xanh lá", "tím"];
@@ -24,15 +24,23 @@ pub struct CalibArgs {
     pub out: Option<PathBuf>,
     /// Lưu thẳng không mở cửa sổ.
     pub corners: Option<[Point2; 4]>,
+    /// Đã có góc bấm cho đúng video này thì thôi; chưa có mà đóng cửa sổ thì báo lỗi.
+    pub if_needed: bool,
     /// Xuất ảnh giao diện ra file (để kiểm tra), không mở cửa sổ.
     pub snapshot: Option<PathBuf>,
 }
 
 pub fn run(a: CalibArgs) -> Result<()> {
-    let mut reader = VideoReader::open(&a.video, a.at, Some(1.0), None)?;
+    let out = a.out.clone().unwrap_or_else(|| a.video.with_extension("court.json"));
+    let info = probe(&a.video)?;
+    if a.if_needed && already_done(&out, &a.video, (info.width, info.height))? {
+        return Ok(());
+    }
+    // Video ngắn hơn thời điểm yêu cầu thì lấy khung ở giữa.
+    let at = if info.duration_s > 0.0 && a.at >= info.duration_s - 0.5 { info.duration_s / 2.0 } else { a.at };
+    let mut reader = VideoReader::open(&a.video, &info, ReadOpts { start_s: at, max_frames: Some(1), ..Default::default() })?;
     let (_, frame) = reader.next_frame()?.context("không đọc được khung hình tại thời điểm này")?;
     drop(reader);
-    let out = a.out.clone().unwrap_or_else(|| a.video.with_extension("court.json"));
 
     let mut picker = Picker::default();
     if let Some(c) = a.corners {
@@ -52,7 +60,7 @@ pub fn run(a: CalibArgs) -> Result<()> {
     if let Some(path) = &a.snapshot {
         let mouse = picker.points.last().map(|p| Point2::new(p.x + 3.0, p.y + 2.0));
         let img = render(&base, &frame, scale, &picker, mouse, picker.points.len().saturating_sub(1));
-        save_png(&img, path)?;
+        save_image(&img, path, 8192)?;
         println!("đã lưu ảnh giao diện {}", path.display());
         return Ok(());
     }
@@ -72,7 +80,7 @@ pub fn run(a: CalibArgs) -> Result<()> {
     while win.is_open() {
         if win.is_key_pressed(Key::Escape, KeyRepeat::No) {
             println!("Đã thoát, không lưu.");
-            return Ok(());
+            return if a.if_needed { Err(anyhow::anyhow!("chưa xác nhận góc sân cho video này")) } else { Ok(()) };
         }
         let mouse = win.get_mouse_pos(MouseMode::Discard).map(|(x, y)| Point2::new(x as f64 / scale, y as f64 / scale));
         if mouse != last_mouse {
@@ -127,7 +135,23 @@ pub fn run(a: CalibArgs) -> Result<()> {
         win.update_with_buffer(&buf, dw, dh).map_err(|e| anyhow::anyhow!("{e}"))?;
     }
     println!("Đã đóng cửa sổ, không lưu.");
+    if a.if_needed {
+        bail!("chưa xác nhận góc sân cho video này");
+    }
     Ok(())
+}
+
+/// Góc đã lưu có phải của chính video này không. File cũ chưa ghi nhận dạng video thì tin, miễn
+/// là đúng cỡ hình.
+fn already_done(court: &Path, video: &Path, size: (usize, usize)) -> Result<bool> {
+    let Ok(f) = CourtFile::load(court) else { return Ok(false) };
+    if (f.image_width, f.image_height) != size {
+        return Ok(false);
+    }
+    Ok(match f.video_hash {
+        Some(h) => h == crate::checkpoint::video_hash(video)?.1,
+        None => true,
+    })
 }
 
 fn title(p: &Picker) -> String {
@@ -141,7 +165,7 @@ fn title(p: &Picker) -> String {
                 COLOR_NAMES[i]
             )
         }
-        (None, Some(Err(CalibrationError::NotConvex))) => {
+        (None, Some(Err(CalibrationError::NotConvex | CalibrationError::WrongOrder))) => {
             "SAI THỨ TỰ GÓC — thứ tự phải là gần-trái, gần-phải, xa-phải, xa-trái. Backspace để bấm lại".into()
         }
         (None, Some(Err(e))) => format!("LỖI: {e}. Backspace để bấm lại"),
@@ -159,6 +183,7 @@ fn save(a: &CalibArgs, frame: &Frame, p: &Picker, out: &Path) -> Result<()> {
         version: 1,
         video: a.video.display().to_string(),
         at_s: a.at,
+        video_hash: Some(crate::checkpoint::video_hash(&a.video)?.1),
         image_width: frame.width,
         image_height: frame.height,
         corners_px: p.points.clone().try_into().unwrap(),
@@ -252,17 +277,26 @@ pub fn render(base: &Frame, full: &Frame, scale: f64, p: &Picker, mouse: Option<
     img
 }
 
-fn save_png(img: &Frame, path: &Path) -> Result<()> {
-    use std::io::Write;
-    let mut child = std::process::Command::new("ffmpeg")
-        .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24"])
-        .args(["-s", &format!("{}x{}", img.width, img.height), "-i", "pipe:0", "-frames:v", "1"])
-        .arg(path)
-        .stdin(std::process::Stdio::piped())
-        .spawn()?;
-    child.stdin.take().unwrap().write_all(&img.data)?;
-    if !child.wait()?.success() {
-        bail!("ffmpeg lỗi khi lưu ảnh");
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Lỗi cũ: thay video của trận bằng file khác (cùng tên, cùng cỡ hình) thì app vẫn dùng góc
+    /// sân bấm cho video trước.
+    #[test]
+    fn corners_of_another_video_are_not_reused() {
+        let d = crate::checkpoint::tests::temp("court");
+        let (video, court) = (d.join("tran.mp4"), d.join("court.json"));
+        std::fs::write(&video, vec![1u8; 200_000]).unwrap();
+        let args = CalibArgs { video: video.clone(), at: 0.0, out: None, corners: None, if_needed: false, snapshot: None };
+        let mut p = Picker::default();
+        p.points = [(48.0, 535.0), (947.0, 535.0), (619.0, 344.0), (357.0, 344.0)].map(|(x, y)| Point2::new(x, y)).to_vec();
+        assert!(!already_done(&court, &video, (960, 544)).unwrap());
+        save(&args, &Frame::new(960, 544, [0; 3]), &p, &court).unwrap();
+        assert!(already_done(&court, &video, (960, 544)).unwrap());
+        assert!(!already_done(&court, &video, (1920, 1080)).unwrap());
+        std::fs::write(&video, vec![2u8; 200_000]).unwrap();
+        assert!(!already_done(&court, &video, (960, 544)).unwrap());
+        std::fs::remove_dir_all(d).ok();
     }
-    Ok(())
 }
