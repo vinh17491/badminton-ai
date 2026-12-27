@@ -36,7 +36,12 @@ impl Store {
             let v = row.get(1);
             let Some((kind, name)) = key.split_once('/') else { continue };
             match (kind, v.as_string()) {
-                ("event", Some(j)) => s.index(serde_json::from_str(&j)?),
+                // Dòng hỏng thì bỏ qua (coi như chưa có, trạm hoặc máy khác gửi lại là lành).
+                ("event", Some(j)) => {
+                    if let Some(e) = serde_json::from_str::<Event>(&j).ok().filter(Event::intact) {
+                        s.index(e);
+                    }
+                }
                 ("kv", Some(t)) => {
                     s.kv.insert(name.into(), t);
                 }
@@ -89,16 +94,8 @@ impl Store {
         Ok(true)
     }
 
-    pub fn events(&self) -> Result<Vec<Event>> {
-        Ok(self.events.values().cloned().collect())
-    }
-
-    pub fn has_event(&self, id: &str) -> Result<bool> {
-        Ok(self.events.contains_key(id))
-    }
-
-    pub fn event_count(&self) -> Result<usize> {
-        Ok(self.events.len())
+    pub(crate) fn with_events<R>(&self, f: impl FnOnce(&BTreeMap<String, Event>) -> R) -> Result<R> {
+        Ok(f(&self.events))
     }
 
     pub fn has_blob(&self, hash: &str) -> bool {

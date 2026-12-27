@@ -55,21 +55,30 @@ impl StoreAccess for Exclusive<'_> {
     }
 }
 
-fn run(tcp: TcpStream, store: &mut Store, me: &Identity, initiator: bool) -> Result<Report> {
-    let store = Exclusive(RefCell::new(store));
+fn run<S: StoreAccess>(tcp: TcpStream, store: &S, me: &Identity, initiator: bool) -> Result<Report> {
     block_on(async {
         let (mut ch, hash) = handshake(Tcp::new(tcp)?, initiator).await?;
-        exchange(&mut ch, &store, me, &hash, initiator, None).await
+        exchange(&mut ch, store, me, &hash, initiator, None).await
     })
 }
 
 /// Chủ động đồng bộ với một máy ở địa chỉ `addr`.
 pub fn sync_with(addr: SocketAddr, store: &mut Store, me: &Identity) -> Result<Report> {
+    sync_shared(addr, &Exclusive(RefCell::new(store)), me)
+}
+
+/// Như `sync_with` nhưng chỉ mượn kho từng lúc: chờ mạng không làm giao diện đứng, và hai máy gọi nhau
+/// cùng lúc không khoá nhau.
+pub fn sync_shared<S: StoreAccess>(addr: SocketAddr, store: &S, me: &Identity) -> Result<Report> {
     let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).with_context(|| format!("kết nối {addr}"))?;
     run(tcp, store, me, true)
 }
 
 /// Phục vụ một kết nối đến (gọi từ vòng lặp `TcpListener::accept`).
 pub fn serve(tcp: TcpStream, store: &mut Store, me: &Identity) -> Result<Report> {
+    serve_shared(tcp, &Exclusive(RefCell::new(store)), me)
+}
+
+pub fn serve_shared<S: StoreAccess>(tcp: TcpStream, store: &S, me: &Identity) -> Result<Report> {
     run(tcp, store, me, false)
 }

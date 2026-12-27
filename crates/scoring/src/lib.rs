@@ -51,7 +51,7 @@ impl Format {
         Self { kind, points_to_win: 21, cap: 30, games_to_win: 2 }
     }
     pub fn max_games(&self) -> u8 {
-        self.games_to_win * 2 - 1
+        self.games_to_win.wrapping_mul(2).wrapping_sub(1)
     }
 }
 

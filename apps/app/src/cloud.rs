@@ -4,11 +4,14 @@
 use crate::backend::{self, bump};
 use badminton_core::event::Event;
 use badminton_core::identity::AccountId;
-use badminton_core::state::State;
 use dioxus::prelude::*;
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard};
-use sync::relay::{Keys, RELAYS, Relay};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
+use sync::relay::{Keys, Now, RELAYS, Relay, fits};
 
 /// Tình trạng để giao diện hiện cho người dùng.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -38,17 +41,58 @@ pub fn lines() -> Vec<String> {
     LOG.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-/// Những gì cả nhóm được xem. Việc riêng với người ngoài nhóm (ví dụ lời kết bạn) không đưa lên.
-fn offer(me: &AccountId, members: &[AccountId]) -> Vec<Event> {
-    let all = backend::store().events().unwrap_or_default();
-    let st = State::build(all.iter());
-    all.into_iter().filter(|e| members.iter().any(|m| m != me && sync::visible_to(&st, e, m))).collect()
+/// Thứ vừa nhận từ các trạm, chờ cất vào kho.
+struct Inbox {
+    new: Vec<Event>,
+    /// Trận của người chưa phải bạn: giữ lại, kể cả khi tắt app, vì lời kết bạn có thể tới sau.
+    held: Vec<Event>,
+}
+
+const HELD: &str = "relay_held";
+
+impl Inbox {
+    fn load() -> Inbox {
+        let held: Vec<Event> = backend::store().kv_get(HELD).ok().flatten().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        Inbox { new: held.clone(), held }
+    }
+
+    /// Cất vào kho. `Ok(true)` nếu có gì mới; lỗi nghĩa là máy không ghi được.
+    fn store(&mut self, me: &AccountId) -> anyhow::Result<bool> {
+        if self.new.is_empty() {
+            return Ok(false);
+        }
+        let mut evs = std::mem::take(&mut self.new);
+        evs.extend(self.held.iter().cloned());
+        let mut s = backend::store();
+        let (n, mut held) = sync::take(&mut s, me, evs, None)?;
+        held.sort_by(|a, b| (b.data.time_ms, &b.id).cmp(&(a.data.time_ms, &a.id)));
+        held.dedup_by(|a, b| a.id == b.id);
+        held.truncate(100);
+        if held != self.held {
+            s.kv_set(HELD, &serde_json::to_string(&held)?)?;
+            self.held = held;
+        }
+        drop(s);
+        if n > 0 {
+            bump();
+        }
+        Ok(n > 0)
+    }
+}
+
+/// Máy đang không ghi được dữ liệu (hết chỗ).
+fn cannot_write() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return store::Store::write_error().is_some();
+    #[cfg(not(target_arch = "wasm32"))]
+    false
 }
 
 #[component]
 pub fn Cloud() -> Element {
     use_future(|| async {
-        let Some(me) = backend::identity().map(|i| i.account()) else { return };
+        let Some(who) = backend::identity() else { return };
+        let me = who.account();
         let Some((secret, members)) = backend::group_channel() else { return };
         let Ok(keys) = Keys::new(&secret) else { return };
         {
@@ -56,22 +100,27 @@ pub fn Cloud() -> Element {
             s.on = true;
             s.lost_at = backend::now_ms() / 1000;
         }
+        let start = Instant::now();
+        let clock = || Now { wall: backend::now_ms() / 1000, up: start.elapsed().as_secs() };
         let slot = |i: usize| format!("relay:{}", RELAYS[i]);
         let mut hubs: Vec<Relay> = (0..RELAYS.len()).map(|i| Relay::new(backend::store().kv_get(&slot(i)).ok().flatten().as_deref())).collect();
         // Mỗi máy chờ một khoảng khác nhau trước khi gửi hộ dữ liệu của người khác.
-        let wait = 15 + me.0[0] as u64 % 45;
+        let wait = 15 + who.device_id().0[0] as u64 % 45;
         let mut js = document::eval(include_str!("relay.js"));
-        if js.send(RELAYS).is_err() {
+        let list: Vec<(&str, u64)> = RELAYS.into_iter().zip(&hubs).map(|(u, h)| (u, h.resting(clock()))).collect();
+        if js.send(list).is_err() {
             return;
         }
-        let mut mine = offer(&me, &members);
+        let mut inbox = Inbox::load();
+        let offer = || sync::offer(&backend::store(), &me, &members).unwrap_or_default();
+        let mut mine = offer();
         let mut seen = backend::CHANGED.load(Ordering::SeqCst);
         let mut dirty = vec![false; hubs.len()];
         while let Ok((i, what, data)) = js.recv::<(usize, String, String)>().await {
             if i >= hubs.len() {
                 continue;
             }
-            let now = backend::now_ms() / 1000;
+            let now = clock();
             let mut out: Vec<(usize, String)> = Vec::new();
             match what.as_str() {
                 "open" => out.extend(hubs[i].open(&keys, now).into_iter().map(|f| (i, f))),
@@ -80,30 +129,38 @@ pub fn Cloud() -> Element {
                     let (evs, more) = hubs[i].receive(&keys, &data, now);
                     out.extend(more.into_iter().map(|f| (i, f)));
                     dirty[i] = true;
-                    let new = if evs.is_empty() { 0 } else { sync::accept(&mut backend::store(), &me, evs).unwrap_or(0) };
-                    if new > 0 {
-                        bump();
+                    inbox.new.extend(evs);
+                    // Nhận trực tiếp thì cất ngay; đang đọc lịch sử dài thì mỗi giây cất một lần cho nhẹ máy.
+                    if hubs[i].ready() && inbox.store(&me).is_err() {
+                        hubs.iter_mut().for_each(Relay::forget);
                     }
                 }
                 _ => {
                     // Mỗi giây: có gì mới thì gửi, rồi ghi lại phần đã nhớ.
+                    let fresh = inbox.store(&me).unwrap_or_else(|_| {
+                        hubs.iter_mut().for_each(Relay::forget);
+                        true
+                    });
                     let c = backend::CHANGED.load(Ordering::SeqCst);
-                    if c != seen {
+                    if c != seen && hubs.iter().any(Relay::ready) {
                         seen = c;
-                        mine = offer(&me, &members);
+                        mine = offer();
                     }
+                    // Chỉ nhớ "đã nhận" khi sự kiện chắc chắn đã nằm trong kho, kẻo lần sau không hỏi lại nữa.
+                    let safe = !fresh && !cannot_write();
                     for (i, h) in hubs.iter_mut().enumerate() {
-                        out.extend(h.push(&keys, &mine, &me, now, wait).map(|f| (i, f)));
-                        if std::mem::take(&mut dirty[i]) {
+                        out.extend(h.push(&keys, &mine, &who, now, wait).map(|f| (i, f)));
+                        out.extend(h.redial().map(|s| (i, format!("!{s}"))));
+                        if safe && std::mem::take(&mut dirty[i]) {
                             let _ = backend::store().kv_set(&slot(i), &h.save());
                         }
                     }
                     let mut s = status_mut();
                     s.ready = hubs.iter().filter(|h| h.ready()).count();
                     if s.ready > 0 {
-                        s.lost_at = now;
+                        s.lost_at = now.wall;
                     }
-                    s.waiting = mine.iter().filter(|e| e.author() == me && !hubs.iter().any(|h| h.has(&e.id))).count();
+                    s.waiting = mine.iter().filter(|e| e.author() == me && !hubs.iter().any(|h| h.has(&e.id)) && fits(e)).count();
                     *LOG.lock().unwrap_or_else(|e| e.into_inner()) = hubs
                         .iter()
                         .zip(RELAYS)

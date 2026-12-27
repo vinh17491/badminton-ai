@@ -194,6 +194,31 @@ pub enum Body {
 }
 
 impl Body {
+    /// Hai lệnh thuộc loại "lần sau đè lần trước" của cùng một thứ (hồ sơ, quan hệ bạn bè, ghi chú,
+    /// cảm xúc, ảnh…). Không tính lệnh về kết quả trận: giờ của chúng quyết định ELO và hạn 24 giờ.
+    fn overrides(&self, by: &AccountId, old: &Body, old_by: &AccountId) -> bool {
+        use Body::*;
+        let friend = |b: &Body| match b {
+            FriendRequested { to: x } | FriendAccepted { from: x } | FriendDeclined { from: x } | Unfriended { other: x } => Some(*x),
+            _ => None,
+        };
+        if let Some(x) = friend(self) {
+            return friend(old).is_some_and(|y| (*by, x) == (*old_by, y) || (*by, x) == (y, *old_by));
+        }
+        by == old_by
+            && match (self, old) {
+                (ProfileUpdated { .. }, ProfileUpdated { .. } | AccountCreated { .. }) => true,
+                (ReactionSet { match_id: a, .. }, ReactionSet { match_id: b, .. }) => a == b,
+                (MatchNoteEdited { match_id: a, .. }, MatchNoteEdited { match_id: b, .. }) => a == b,
+                (AnalysisCompleted { match_id: a, .. }, AnalysisCompleted { match_id: b, .. }) => a == b,
+                (
+                    VideoAttached { match_id: a, .. } | PhotosPublished { match_id: a, .. } | MediaDeleted { match_id: a, .. },
+                    VideoAttached { match_id: b, .. } | PhotosPublished { match_id: b, .. } | MediaDeleted { match_id: b, .. },
+                ) => a == b,
+                _ => false,
+            }
+    }
+
     pub fn match_id(&self) -> Option<&MatchId> {
         use Body::*;
         match self {
@@ -258,6 +283,12 @@ impl Event {
         }
     }
 
+    /// Nội dung còn khớp ID (chưa bị hỏng khi lưu). Rẻ hơn `verify` nhiều; đủ cho sự kiện mà chính máy
+    /// này đã kiểm chữ ký lúc cất vào kho.
+    pub fn intact(&self) -> bool {
+        self.data.digest().to_hex().as_str() == self.id
+    }
+
     /// Kiểm tra ID và chữ ký (chưa kiểm tra khoá ký có được phép đại diện tài khoản không —
     /// việc đó cần trạng thái, xem `state`).
     pub fn verify(&self) -> bool {
@@ -303,6 +334,10 @@ pub fn now_ms() -> u64 {
 
 /// Tạo sự kiện cho một danh tính. `seq` do nơi lưu trữ cấp (tăng dần).
 pub fn make(id: &Identity, seq: u64, body: Body) -> Event {
+    make_at(id, seq, now_ms(), body)
+}
+
+pub fn make_at(id: &Identity, seq: u64, time_ms: u64, body: Body) -> Event {
     let root_only = matches!(
         body,
         Body::DeviceAdded { .. } | Body::DeviceRevoked { .. } | Body::AccountCreated { .. }
@@ -313,11 +348,18 @@ pub fn make(id: &Identity, seq: u64, body: Body) -> Event {
             author: id.account(),
             signer: key.public(),
             seq,
-            time_ms: now_ms(),
+            time_ms,
             body,
         },
         key,
     )
+}
+
+/// Giờ ghi cho một lệnh mới: giờ máy, nhưng luôn sau lệnh cũ mà nó đè lên. Đồng hồ từng chạy nhanh rồi
+/// được chỉnh lại thì lần sửa sau vẫn thắng.
+pub fn stamp<'a>(by: &AccountId, body: &Body, known: impl IntoIterator<Item = &'a Event>) -> u64 {
+    let last = known.into_iter().filter(|e| body.overrides(by, e.body(), &e.author())).map(|e| e.data.time_ms).max();
+    now_ms().max(last.map_or(0, |t| t.saturating_add(1)))
 }
 
 pub fn new_match_id() -> MatchId {

@@ -40,6 +40,14 @@ pub fn shared() -> std::sync::MutexGuard<'static, Shared> {
     SHARED.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
+struct Global;
+
+impl sync::StoreAccess for Global {
+    fn with<R>(&self, f: impl FnOnce(&mut store::Store) -> R) -> R {
+        f(&mut backend::store())
+    }
+}
+
 fn log(msg: String) {
     let mut s = shared();
     s.log.push_front(msg);
@@ -81,7 +89,7 @@ pub fn start() {
             let Ok(tcp) = conn else { continue };
             let Some(me) = backend::identity() else { continue };
             let from = tcp.peer_addr().ok();
-            let r = sync::serve(tcp, &mut backend::store(), &me);
+            let r = sync::serve_shared(tcp, &Global, &me);
             report(from, r);
         }
     });
@@ -150,7 +158,7 @@ pub fn start() {
                 v
             };
             for addr in targets {
-                let r = sync::sync_with(addr, &mut backend::store(), &me);
+                let r = sync::sync_shared(addr, &Global, &me);
                 report(Some(addr), r);
             }
         }

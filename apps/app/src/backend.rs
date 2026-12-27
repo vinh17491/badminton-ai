@@ -116,6 +116,10 @@ fn save_group(s: &mut Store, l: &badminton_core::group::Login) -> Result<()> {
     s.kv_set("group_net", &l.net)?;
     let members: BTreeSet<AccountId> = l.events.iter().filter(|e| matches!(e.body(), Body::AccountCreated { .. })).map(|e| e.author()).collect();
     s.kv_set("group_members", &serde_json::to_string(&members)?)?;
+    // Có thêm người thì những trận trước đây bị bỏ qua có thể nhận được: đọc lại các trạm từ đầu.
+    for u in sync::relay::RELAYS {
+        s.kv_del(&format!("relay:{u}"))?;
+    }
     s.kv_set("group_pack", &group_tag())
 }
 
@@ -169,6 +173,12 @@ pub fn is_admin(id: &AccountId) -> bool {
 /// Ký và lưu một sự kiện của mình.
 pub fn emit(body: Body) -> Result<Event> {
     let id = identity().ok_or_else(|| anyhow!("chưa có tài khoản"))?;
+    // Mở sẵn màn sửa rồi bấm sau khi hết hạn: báo rõ, thay vì ghi một lệnh mà máy nào cũng bỏ qua.
+    if let Body::ResultRevised { match_id, .. } | Body::MatchCancelled { match_id } = &body
+        && build_state().matches.get(match_id).is_some_and(|m| !m.can_fix(now_ms()))
+    {
+        return Err(anyhow!("Đã quá 24 giờ, tỷ số đã khoá"));
+    }
     let e = store().append(&id, body)?;
     bump();
     crate::net::kick();
@@ -176,8 +186,7 @@ pub fn emit(body: Body) -> Result<Event> {
 }
 
 pub fn build_state() -> State {
-    let evs = store().events().unwrap_or_default();
-    State::build(evs.iter())
+    store().state().unwrap_or_default()
 }
 
 pub fn now_ms() -> u64 {

@@ -5,7 +5,8 @@ version.workspace = true
 
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
+# Mặc định số lẻ đọc lại từ JSON có thể lệch bit cuối, làm sai mã băm của sự kiện.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 rating = { path = "../rating" }
 scoring = { path = "../scoring" }
 ed25519-dalek = "3.0.0"
