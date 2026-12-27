@@ -4,6 +4,7 @@
 mod analysis;
 mod backend;
 mod card;
+mod fun;
 mod game;
 #[cfg_attr(target_arch = "wasm32", path = "net_web.rs")]
 mod net;
@@ -46,6 +47,8 @@ pub struct Ctx {
     pub screen: Signal<Screen>,
     pub toast: Signal<Option<String>>,
     pub tick: Signal<u64>,
+    /// Ảnh thẻ khoe đang xem trước.
+    pub share: Signal<Option<String>>,
 }
 
 impl Ctx {
@@ -133,7 +136,8 @@ fn App() -> Element {
     let screen = use_signal(|| Screen::Feed);
     let toast = use_signal(|| None::<String>);
     let tick = use_signal(|| 0u64);
-    let c = use_context_provider(|| Ctx { st, screen, toast, tick });
+    let share = use_signal(|| None::<String>);
+    let c = use_context_provider(|| Ctx { st, screen, toast, tick, share });
     let has_account = use_signal(|| backend::identity().is_some());
 
     // Theo dõi thay đổi từ luồng mạng / phân tích để vẽ lại.
@@ -153,6 +157,9 @@ fn App() -> Element {
                 c.say(format!("KHÔNG lưu được dữ liệu vào máy: {e}"));
             }
         }
+    });
+    use_effect(|| {
+        document::eval(include_str!("fx.js"));
     });
     // Tự ẩn thông báo.
     use_effect(move || {
@@ -183,6 +190,8 @@ fn App() -> Element {
                     }
                 }
                 TabBar {}
+                fun::LevelUp {}
+                fun::ShareSheet {}
             }
             if let Some(t) = toast() {
                 div { class: "toast", onclick: move |_| { let mut t = c.toast; t.set(None) }, "{t}" }

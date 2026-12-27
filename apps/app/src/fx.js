@@ -1,0 +1,190 @@
+// Cầu nối nhỏ tới trình duyệt: âm thanh, rung, đọc điểm, vẽ thẻ khoe. Mọi tính toán nằm ở Rust (fun.rs).
+// Âm thanh tổng hợp tại chỗ nên không cần file nhạc.
+(() => {
+  if (window.fx) return;
+  let ac, file, url;
+  const audio = () => {
+    ac ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state !== "running") ac.resume();
+    return ac;
+  };
+  const tone = (f, t, d, v = 0.18, type = "triangle") => {
+    const a = audio(), o = a.createOscillator(), g = a.createGain(), s = a.currentTime + t;
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(v, s + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + d);
+    o.connect(g).connect(a.destination); o.start(s); o.stop(s + d + 0.03);
+  };
+  // Tiếng vợt chạm cầu: tiếng nổ ngắn lọc dải cao.
+  const hit = () => {
+    const a = audio(), n = a.sampleRate * 0.07, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.16));
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = b; f.type = "bandpass"; f.frequency.value = 1900; f.Q.value = 1.1; g.gain.value = 0.9;
+    s.connect(f).connect(g).connect(a.destination); s.start();
+    tone(320, 0, 0.06, 0.22, "sine");
+  };
+  const tunes = {
+    hit,
+    undo: () => tone(240, 0, 0.12, 0.14, "sine"),
+    game: () => [523, 659, 784].forEach((f, i) => tone(f, i * 0.11, 0.26)),
+    win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { tone(f, i * 0.13, i > 4 ? 0.8 : 0.24); tone(f / 2, i * 0.13, 0.24, 0.1); }),
+    tier: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => { tone(f, i * 0.1, 0.9, 0.12); tone(f * 1.5, i * 0.1 + 0.05, 0.6, 0.05, "sine"); }),
+  };
+  const shake = { hit: 25, game: [40, 60, 40], win: [60, 60, 60, 60, 160], tier: [40, 40, 200] };
+
+  const voices = () => new Promise((ok) => {
+    if (!window.speechSynthesis) return ok([]);
+    const v = speechSynthesis.getVoices();
+    if (v.length) return ok(v);
+    speechSynthesis.onvoiceschanged = () => ok(speechSynthesis.getVoices());
+    setTimeout(() => ok(speechSynthesis.getVoices()), 1200);
+  });
+  const viet = (v) => v.find((x) => x.lang.toLowerCase().startsWith("vi"));
+
+  // ───── Vẽ thẻ ─────
+  const W = 1080, H = 1350, INK = "#0d2230", GOLD = "#ffdc1f", MAT = "#077a4e";
+  // Lấy ảnh qua đúng lớp CSS của app nên web (file) và bản cài (nhúng) chạy như nhau.
+  const photo = async (key) => {
+    const e = document.createElement("div");
+    e.className = "ph-" + key; e.style.display = "none"; document.body.append(e);
+    const s = getComputedStyle(e), src = s.backgroundImage.slice(4, -1).replace(/^["']|["']$/g, "");
+    const [x, y] = s.backgroundPosition.split(" ").map(parseFloat); e.remove();
+    const im = new Image(); im.src = src; await im.decode();
+    return { im, x: x / 100, y: y / 100 };
+  };
+  const cover = (g, p, x, y, w, h) => {
+    const k = Math.max(w / p.im.width, h / p.im.height), sw = w / k, sh = h / k;
+    g.drawImage(p.im, (p.im.width - sw) * p.x, (p.im.height - sh) * p.y, sw, sh, x, y, w, h);
+  };
+  const text = (g, s, x, y, size, { color = "#fff", align = "left", max = 9999, weight = 800 } = {}) => {
+    g.fillStyle = color; g.textAlign = align;
+    do { g.font = `${weight} ${size}px Saira, sans-serif`; size -= 2; } while (g.measureText(s).width > max && size > 16);
+    g.fillText(s, x, y);
+    return g.measureText(s).width;
+  };
+  const fade = (g, x, y, w, h, color) => {
+    const q = g.createLinearGradient(0, y, 0, y + h);
+    q.addColorStop(0, color + "00"); q.addColorStop(1, color + "f2");
+    g.fillStyle = q; g.fillRect(x, y, w, h);
+  };
+  const box = (g, x, y, w, h, r, color) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  const start = async () => {
+    await Promise.all([600, 800].flatMap((w) => ["Aa1", "ạếđ"].map((t) => document.fonts.load(`${w} 40px Saira`, t))));
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    cover(g, await photo("arena"), 0, 0, W, H);
+    g.fillStyle = MAT + "d9"; g.fillRect(0, 0, W, H);
+    const w = text(g, "Badminton", 48, 88, 54); text(g, "AI", 62 + w, 88, 54, { color: GOLD });
+    return [c, g];
+  };
+  const finish = async (c, g, credit) => {
+    // Ghi nguồn ảnh đầy đủ, xuống dòng khi dài (đánh đôi có tới 5 ảnh).
+    g.font = "600 19px Saira, sans-serif";
+    const lines = [""];
+    for (const part of credit.split(", ")) {
+      const last = lines[lines.length - 1], next = last ? last + ", " + part : part;
+      if (last && g.measureText(next).width > W - 80) lines.push(part); else lines[lines.length - 1] = next;
+    }
+    lines.forEach((l, i) => text(g, l, W / 2, H - 16 - (lines.length - 1 - i) * 25, 19, { align: "center", max: W - 60, weight: 600, color: "#dff7ec" }));
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+    file = new File([blob], "badminton-ai.jpg", { type: "image/jpeg" });
+    if (url) URL.revokeObjectURL(url);
+    return (url = URL.createObjectURL(blob));
+  };
+
+  window.fx = {
+    play(n) {
+      try { tunes[n](); } catch {}
+      try { if (shake[n]) navigator.vibrate?.(shake[n]); } catch {}
+    },
+    async hasVoice() { return !!viet(await voices()); },
+    async say(t) {
+      const v = viet(await voices());
+      if (!v) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.voice = v; u.lang = v.lang; u.rate = 1.05;
+      speechSynthesis.speak(u);
+    },
+    async match(d) {
+      const [c, g] = await start(), top = 130, h = 800, cut = 70;
+      text(g, d.label, W - 48, 86, 34, { align: "right", weight: 600 });
+      for (const [i, team] of d.teams.entries()) {
+        g.save(); g.beginPath();
+        if (!i) { g.moveTo(0, top); g.lineTo(W / 2 + cut - 7, top); g.lineTo(W / 2 - cut - 7, top + h); g.lineTo(0, top + h); }
+        else { g.moveTo(W / 2 + cut + 7, top); g.lineTo(W, top); g.lineTo(W, top + h); g.lineTo(W / 2 - cut + 7, top + h); }
+        g.clip();
+        const x0 = i ? W / 2 - cut : 0, w = (W / 2 + cut) / team.p.length;
+        for (const [j, p] of team.p.entries()) {
+          const x = x0 + j * w;
+          cover(g, await photo(p.ph), x, top, w, h);
+          fade(g, x, top + h * 0.45, w, h * 0.55, i ? "#a80f45" : "#0c3aa0");
+        }
+        if (!team.win) { g.globalCompositeOperation = "saturation"; g.fillStyle = "#888"; g.fillRect(0, top, W, h); g.globalCompositeOperation = "source-over"; }
+        // Tên nằm trong phần không bị đường chéo cắt.
+        const nx = i ? W / 2 - cut + 34 : 24, nw = (W / 2 - (i ? 10 : cut) - 34) / team.p.length;
+        for (const [j, p] of team.p.entries()) {
+          const x = nx + (j + 0.5) * nw;
+          text(g, p.n, x, top + h - 92, team.p.length > 1 ? 62 : 96, { align: "center", max: nw - 14 });
+          if (p.d) text(g, p.d, x, top + h - 36, 42, { align: "center", weight: 600, max: nw });
+        }
+        g.restore();
+      }
+      box(g, W / 2 - 150, top + 270, 300, 170, 22, "#fff");
+      text(g, d.sets, W / 2, top + 402, 140, { color: INK, align: "center" });
+      g.fillStyle = GOLD; g.fillRect(0, top + h, W, 132);
+      text(g, d.title, W / 2, top + h + 94, 80, { color: INK, align: "center", max: W - 80 });
+      const n = d.games.length, w = 280, x = (W - n * w - (n - 1) * 24) / 2;
+      d.games.forEach((s, i) => {
+        box(g, x + i * (w + 24), 1096, w, 168, 18, "#fff");
+        text(g, "Ván " + (i + 1), x + i * (w + 24) + w / 2, 1142, 30, { color: "#52666f", align: "center", weight: 600 });
+        text(g, s, x + i * (w + 24) + w / 2, 1232, 84, { color: INK, align: "center", max: w - 30 });
+      });
+      return finish(c, g, d.credit);
+    },
+    async player(d) {
+      const [c, g] = await start(), top = 130, h = 700;
+      text(g, d.tier, W - 48, 86, 38, { align: "right" });
+      g.save(); g.beginPath(); g.rect(0, top, W, h); g.clip();
+      cover(g, await photo(d.ph), 0, top, W, h);
+      fade(g, 0, top + h * 0.42, W, h * 0.58, "#0b1c28"); g.restore();
+      text(g, d.name, 54, top + h - (d.motto ? 92 : 44), 170, { max: W - 110 });
+      if (d.motto) text(g, d.motto, 56, top + h - 34, 40, { weight: 600, max: W - 110 });
+      g.fillStyle = "#fff"; g.fillRect(0, top + h, W, 460);
+      g.fillStyle = d.accent; g.fillRect(0, top + h, W, 12);
+      text(g, d.elo, 54, 1000, 150, { color: INK, max: 380 });
+      text(g, d.kind, 58, 1050, 36, { color: "#52666f", weight: 600 });
+      d.stats.forEach(([v, k], i) => {
+        text(g, v, 58 + i * 165, 1170, 66, { color: INK, max: 150 });
+        text(g, k, 58 + i * 165, 1212, 28, { color: "#52666f", weight: 600, max: 155 });
+      });
+      const cx = 800, cy = 1056, R = 128, at = (i, r) => { const a = ((i * 60 - 90) * Math.PI) / 180; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+      g.fillStyle = "#e6f3ed"; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+      g.lineWidth = 2; g.strokeStyle = "#b5cfc3";
+      for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(...at(i, R)); g.stroke(); }
+      const pts = d.axes.map((v, i) => (v == null ? null : at(i, (R * v) / 100))).filter(Boolean);
+      if (pts.length > 1) {
+        g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.closePath();
+        g.fillStyle = d.accent + "70"; g.fill(); g.lineWidth = 6; g.strokeStyle = d.accent; g.stroke();
+      }
+      g.lineWidth = 7; g.strokeStyle = d.accent; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+      d.labels.forEach((l, i) => {
+        const [x, y] = at(i, R + 20), align = i % 3 === 0 ? "center" : i < 3 ? "left" : "right", dy = i === 0 ? -6 : i === 3 ? 28 : 10;
+        text(g, `${l} ${d.axes[i] ?? "–"}`, x, y + dy, 28, { color: INK, align, weight: 600, max: 150 });
+      });
+      text(g, d.note, cx, 1272, 24, { color: "#52666f", align: "center", weight: 600 });
+      return finish(c, g, d.credit);
+    },
+    save() {
+      const a = document.createElement("a"); a.href = url; a.download = file.name; a.click();
+    },
+    // Trả về false nếu máy không có bảng chia sẻ (khi đó lưu ảnh).
+    async send() {
+      if (!navigator.canShare?.({ files: [file] })) { this.save(); return false; }
+      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== "AbortError") { this.save(); return false; } }
+      return true;
+    },
+  };
+})();

@@ -9,6 +9,17 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-27 — Phiên 8 (gói sống động)
+**Đã làm**
+- D22: thẻ khoe trận và thẻ khoe người chơi, âm thanh + rung + đọc điểm, màn nhận/lên hạng, ô kình địch, thành tích đối đầu ở hồ sơ bạn và trước trận, nhiệm vụ tuần (3 nhiệm vụ đổi luân phiên, xong 1 tuần mở khung vàng, 4 tuần khung hoàng gia), bảng mùa tháng.
+
+**Test:** 66 pass. Chạy thật bằng Edge: 10 trận đơn hai máy (nhận hạng Bạc, màn lên hạng hiện một lần), trận đôi bốn máy, xuất ảnh khoe cho cả đơn lẫn đôi; không lỗi console.
+
+**Chưa kiểm chứng**
+- Điện thoại thật: tiếng, rung, giọng đọc, gửi ảnh sang Zalo.
+
+---
+
 ## 2026-12-27 — Phiên 7 (giao diện sáng, thẻ người chơi)
 **Đã làm**
 - D21: bỏ nền tối. Nền nhà thi đấu, khối trắng, ảnh nền vận động viên cho từng người ở sảnh, hồ sơ, phòng chờ, màn đối đầu, bục xếp hạng và danh sách. Máy tính hiện hai cột.

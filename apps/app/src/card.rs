@@ -269,8 +269,9 @@ pub fn PlayerHero(p: AccountId) -> Element {
     let (name, tag) = full.rsplit_once('#').unwrap_or((&full, ""));
     let ph = photo(&backend::banner(&st, &p));
     let card = st.accounts.get(&p).map(|a| a.card.clone()).unwrap_or_default();
+    let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
     rsx! {
-        section { class: "hero", style: "--me:{ph.accent}",
+        section { class: "hero {fr}", style: "--me:{ph.accent}",
             div { class: "hero-photo",
                 Bg { k: ph.key }
                 div { class: "hero-top",
@@ -323,8 +324,10 @@ pub fn MiniCard(p: AccountId) -> Element {
     let (a, b) = (st.head(&p, Kind::Singles, &rules), st.head(&p, Kind::Doubles, &rules));
     let (best, label) = if b.rating > a.rating { (b, "Đôi") } else { (a, "Đơn") };
     let ph = photo(&backend::banner(&st, &p));
+    let me = backend::identity().map(|i| i.account()).unwrap_or(p);
+    let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
     rsx! {
-        button { class: "minicard", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
+        button { class: "minicard {fr}", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
             Bg { k: ph.key }
             span { class: "mc-elo", "{best.rating}" small { "{label}" } }
             span { class: "mc-name", "{st.name(&p)}" }

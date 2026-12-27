@@ -24,6 +24,8 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] iPhone: UDP broadcast bị iOS chặn (cần quyền multicast của Apple) → cần Bonjour (NWBrowser) hoặc dùng nhập IP.
 - [ ] Khoá ký Android cố định: lưu trong GitHub Secrets (chủ dự án cần tự đặt hoặc cho phép) để cài bản mới không phải gỡ bản cũ.
 
+- [ ] **Gói sống động trên máy thật (D22):** iPhone có mở bảng chia sẻ sang Zalo không, có giọng đọc tiếng Việt không, có kêu khi gạt im lặng không (iOS thường tắt tiếng web); rung không chạy trên Safari. Bản cài (WebView) có thể không có bảng chia sẻ → lưu ảnh hoặc nhấn giữ ảnh.
+
 ## Chưa chốt
 - [ ] **Ảnh vận động viên (D21):** giấy phép Creative Commons chỉ nói về bản quyền ảnh, không cho quyền dùng hình ảnh cá nhân để kinh doanh. App đang miễn phí và ghi rõ không được bảo trợ; **trước khi thu phí phải thay hoặc xin phép**. Riêng ảnh Nguyễn Tiến Minh do một cửa hàng đăng lên Commons, nguồn gốc chưa chắc chắn → nên thay khi có ảnh khác.
 - [ ] Admin có cần quyền thật không (ví dụ khoá thành viên, sửa trận)? Hiện chỉ là huy hiệu; cho quyền sửa trận/ELO là đổi luật A6, A8.

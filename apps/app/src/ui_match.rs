@@ -3,6 +3,7 @@
 
 use crate::analysis::{self, Job};
 use crate::card::Bg;
+use crate::fun;
 use crate::game::{self, CourtArt, Ic, MatchFlow, ServeCourt, TierBadge, Who};
 use crate::ui_feed::{Photo, ReactionBar, ranked};
 use crate::{Ctx, Screen, backend, ctx, fmt};
@@ -42,6 +43,9 @@ pub fn MatchPage(mid: String) -> Element {
         p { class: "muted small", "Chủ trận: {st.display(&m.owner)}" if !m.owner_plays { " (trọng tài)" } }
         Steps { phase: m.phase, ranked: m.ranked }
         ReactionBar { mid: mid.clone(), detail: false }
+        if matches!(m.phase, Phase::Settled | Phase::Confirmed) {
+            button { class: "primary big", onclick: { let m = m.clone(); move |_| fun::share_match(c, &m) }, Ic { n: "share" } "Khoe trận này" }
+        }
         }
 
         match m.phase {
@@ -134,6 +138,10 @@ fn Versus(m: Rc<Match>) -> Element {
     let games = m.result.as_ref().map(|r| r.games.clone()).unwrap_or_default();
     let sets = (games.iter().filter(|(a, b)| a > b).count(), games.iter().filter(|(a, b)| b > a).count());
     let odds = if m.result.is_none() && m.ranked { game::odds(&st, &m) } else { None };
+    let past = match (&t.a[..], &t.b[..], me) {
+        ([a], [b], Some(me)) => Some(fun::duel(&st.feed(&me), a, b).score()).filter(|x| x.0 + x.1 > 0),
+        _ => None,
+    };
     let side = |ids: &[AccountId], team: Team| {
         let k = if team == Team::A { "a" } else { "b" };
         let lost = winner.is_some_and(|w| w != team);
@@ -180,6 +188,7 @@ fn Versus(m: Rc<Match>) -> Element {
                     div { class: "oddsbar", i { style: "width:{o}%" } }
                     span { "{100 - o}%" }
                     small { "Cơ hội thắng theo ELO" }
+                    if let Some((w, l)) = past { small { "Từng gặp nhau: {w} thắng, {l} thua" } }
                 }
             }
         }
@@ -362,11 +371,15 @@ fn ScoreKeeper(m: Rc<Match>) -> Element {
     let (ga, gb) = s.games_won();
     let mid = m.id.clone();
     let doubles = m.kind == Kind::Doubles;
+    let names = [fmt::names(&st, &t.a), fmt::names(&st, &t.b)].map(|n| n.replace(" & ", " và "));
     let point = move |team: Team| {
         let mut bb = board().unwrap();
-        if bb.point(team).is_ok() {
+        let old = bb.state();
+        if let Ok(s) = bb.point(team) {
             save_board(&mid, &bb);
             board.set(Some(bb));
+            fun::play(if s.winner.is_some() { "win" } else if s.finished_games.len() > old.finished_games.len() { "game" } else { "hit" });
+            fun::say(&fun::call(&old, &s, &names[usize::from(team == Team::B)]));
         }
     };
     let mid2 = m.id.clone();
@@ -404,9 +417,11 @@ fn ScoreKeeper(m: Rc<Match>) -> Element {
             button { class: "big", disabled: b.rallies.is_empty(), onclick: move |_| {
                 let mut bb = board().unwrap();
                 bb.undo();
+                fun::play("undo");
                 save_board(&mid2, &bb);
                 board.set(Some(bb));
             }, Ic { n: "undo" } "Hoàn tác điểm vừa bấm" }
+            fun::SoundToggles {}
             if let Some(w) = s.winner {
                 div { style: "margin-top:10px",
                     p { class: "center", "Thắng: " b { {fmt::names(&st, if w == Team::A { &t.a } else { &t.b })} } }

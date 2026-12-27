@@ -1,6 +1,7 @@
 //! Bảng tin trận đấu (kiểu mạng xã hội) — LOCAL_FIRST mục 6.
 
 use crate::card::{self, Bg, MiniCard, PlayerHero, Radar};
+use crate::fun::{QuestCard, RivalTile};
 use crate::game::{self, Ic, TierBadge, Who};
 use crate::{Screen, backend, ctx, fmt, net};
 use badminton_core::Body;
@@ -70,6 +71,8 @@ pub fn Feed() -> Element {
                 span { if let Some(o) = card::overall(&skill) { "Tổng {o}" } else { "Mở sau 2 trận" } }
             }
         }
+        QuestCard {}
+        RivalTile {}
         if !friends.is_empty() {
             h2 { "Đối thủ và đồng đội" }
             div { class: "roster", for p in friends { MiniCard { key: "{p}", p } } }

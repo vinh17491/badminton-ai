@@ -1,6 +1,7 @@
 //! Tài khoản, bạn bè, tạo trận, xếp hạng, hồ sơ — LOCAL_FIRST mục 10.
 
 use crate::card::{BannerPicker, Bg, Credits, HANDS, PlayerHero, SELF_AXES, STYLES, SkillCard};
+use crate::fun::{DuelCard, SeasonBoard, share_player};
 use crate::game::{self, AVATARS, EloChart, Emblem, Ic, PlayerRow, TierBadge, Who};
 use crate::{Screen, WEB, backend, ctx, fmt, net, ui_connect};
 use badminton_core::event::{Body, Card, Mode, new_match_id};
@@ -199,7 +200,7 @@ pub fn PlayerPage(p: AccountId) -> Element {
     rsx! {
         button { class: "back", onclick: move |_| c.go(Screen::Friends), Ic { n: "back" } "Bạn bè" }
         div { class: "cols",
-            div { PlayerHero { p } SkillCard { p } }
+            div { PlayerHero { p } DuelCard { p } SkillCard { p } }
             div { Career { p } }
         }
         p { class: "muted small", "Số liệu tính từ các trận đã đồng bộ về máy bạn." }
@@ -427,6 +428,7 @@ pub fn Ranking() -> Element {
                 }
             }
         }
+        SeasonBoard { kind: kind() }
         h2 { "Các bậc hạng" }
         div { class: "tiers",
             for (i, t) in game::TIERS.iter().enumerate() {
@@ -470,6 +472,7 @@ pub fn Profile() -> Element {
         div { class: "cols",
         div {
         PlayerHero { p: me }
+        button { class: "primary big", onclick: move |_| share_player(c, me), Ic { n: "share" } "Khoe thẻ của bạn" }
         SkillCard { p: me }
         }
         div {

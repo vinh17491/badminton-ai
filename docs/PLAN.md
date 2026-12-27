@@ -34,6 +34,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | D19 | **Bản web (PWA) cho điện thoại**, vì iPhone không cài app miễn phí được nếu không có máy tính (chủ dự án: "có vài người chỉ có mỗi điện thoại"). Cùng code Rust biên dịch sang WebAssembly, đặt trên GitHub Pages (chỉ chứa app tĩnh, **không nhận dữ liệu người chơi** → vẫn đúng luật không server). Dữ liệu ở IndexedDB. Đồng bộ bằng WebRTC nối thẳng, ghép đôi bằng 2 lần quét QR, không STUN/TURN. |
 | D20 | **Giao diện kiểu client game** (chủ dự án: "đẹp như Valorant / Liên Minh"). ~~Nền mực xanh, vàng cho hành động chính, đội A màu ngọc, đội B màu san hô.~~ (thay bằng D21) Icon, huy hiệu, hạng, sân cầu là **SVG tự vẽ**; không dùng hình hay logo của Riot. Không blur ~~, không ảnh nền~~ (D21), để máy yếu vẫn mượt. Font Saira Condensed (OFL) nhúng sẵn. Tên hạng hiển thị tiếng Việt (Tân Binh → Đại Cao Thủ), tên trong bộ luật ELO v1 giữ nguyên. Thống kê, huy chương, cơ hội thắng tính tại máy từ dữ liệu sẵn có, không thêm sự kiện mới. |
 | D21 | **Giao diện sáng kiểu FIFA + thẻ người chơi** (chủ dự án: D20 "quá tối khó thấy khó nhìn"). Nền là ảnh nhà thi đấu phủ màu thảm xanh, khối trắng chữ mực, vàng cho hành động chính, đội A xanh dương, đội B hồng cánh sen. Mỗi người có **ảnh nền vận động viên** (tự đổi được), câu nói, lối đánh, tay thuận. **Vòng chỉ số sáu nhánh**, hai bảng tách rõ: *Thực chiến* tính từ trận đã xác nhận (thiếu dữ liệu thì để trống, giữ A11) và *Tự chấm* (ghi rõ là tự chấm). Ảnh lấy từ Wikimedia Commons có giấy phép dùng lại, luôn kèm nguồn (`apps/app/assets/photos/CREDITS.md` và mục Nguồn ảnh trong app). Không dùng hình của EA/FIFA/Riot. |
+| D22 | **Gói sống động** (chủ dự án: "tự động hoá mọi thứ, không hỏi"): thẻ khoe (ảnh trận hoặc thẻ người chơi để gửi Zalo, **chỉ gửi khi người dùng bấm**, luôn ghi nguồn ảnh), âm thanh + rung + đọc điểm (tổng hợp tại máy, không file nhạc; đọc điểm mặc định tắt), màn lên hạng, kình địch và thành tích đối đầu, nhiệm vụ tuần mở khung thẻ, bảng mùa theo tháng. Tất cả suy ra từ trận đã xác nhận, **không thêm sự kiện, không đặt lại ELO** (giữ A8). Mốc tuần/tháng theo giờ Việt Nam. Phần gọi trình duyệt là một file JS nhỏ `fx.js`, mọi phép tính ở Rust. |
 
 ## 3. Lộ trình
 
@@ -55,12 +56,13 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | G2 | Bản web cho iPhone/Android (https://vinh17491.github.io/badminton-ai/) | ✅ Chạy trọn trên trình duyệt máy tính (đăng nhập, trận xếp hạng, đồng bộ WebRTC, quét QR bằng camera giả, offline) · chưa thử điện thoại thật |
 | G3 | Giao diện kiểu game (D20) | ✅ Chạy thật trên trình duyệt máy tính ở cỡ điện thoại · chưa xem trên điện thoại thật |
 | G4 | Giao diện sáng, ảnh nền từng người, vòng chỉ số (D21) | ✅ Chạy thật trên trình duyệt máy tính (320 px đến 1280 px) · chưa xem trên điện thoại thật |
+| G5 | Thẻ khoe, âm thanh, lên hạng, kình địch, nhiệm vụ tuần, mùa tháng (D22) | ✅ Chạy thật trên trình duyệt máy tính · chưa nghe/gửi thử trên điện thoại thật |
 | H | Nối bản web với bản cài (để laptop phân tích video của trận tạo trên web) | Chưa |
 | Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 
 ## 4. Trạng thái code (2026-12-22)
 
-**Xong:** 10 crate + app, 61 test pass + 2 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
+**Xong:** 10 crate + app, 66 test pass + 2 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
 
 **Hạn chế đã biết:**
 - Chưa test video iPhone thật; chưa đo sai số vị trí (mục tiêu < 30cm); đánh đôi chưa test video thật.
