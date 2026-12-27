@@ -306,7 +306,12 @@ fn MedalShelf(p: AccountId) -> Element {
                         let pct = part.map_or(if on { 100 } else { 0 }, |(a, b): (u32, u32)| a * 100 / b);
                         rsx! {
                             div { key: "{title}", class: if on { "medal on" } else { "medal" },
-                                span { class: "mi", style: "--p:{pct}%", Ic { n: icon } }
+                                span { class: "mi",
+                                    // Chu vi đúng 100 nên phần trăm là độ dài nét.
+                                    svg { class: "prog", view_box: "0 0 35 35", circle { cx: "17.5", cy: "17.5", r: "15.9155" } }
+                                    if pct > 0 && pct < 100 { svg { class: "prog", view_box: "0 0 35 35", circle { cx: "17.5", cy: "17.5", r: "15.9155", stroke_dasharray: "{pct} 100" } } }
+                                    Ic { n: icon }
+                                }
                                 b { "{title}" }
                                 span { class: "muted", "{how}" if let Some((a, b)) = part { " ({a}/{b})" } }
                             }
