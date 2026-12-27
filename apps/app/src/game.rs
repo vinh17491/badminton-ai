@@ -527,3 +527,32 @@ pub fn PlayerRow(p: AccountId, sub: Element, children: Element) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Gradient từ ba đoạn màu trở lên làm sập máy ảo Android (xem đầu style.css): cả bộ CSS không được có.
+    #[test]
+    fn gradients_have_at_most_two_segments() {
+        let css = [include_str!("style.css"), include_str!("css/match.css"), include_str!("css/social.css")].concat();
+        for (i, key) in css.match_indices("linear-gradient(").chain(css.match_indices("radial-gradient(")) {
+            // Tách các tham số ở ngoài cùng, bỏ qua dấu phẩy trong rgba(), color-mix().
+            let (mut depth, mut parts) = (0, vec![String::new()]);
+            for ch in css[i + key.len()..].chars() {
+                match ch {
+                    ')' if depth == 0 => break,
+                    ',' if depth == 0 => { parts.push(String::new()); continue }
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    _ => {}
+                }
+                parts.last_mut().unwrap().push(ch);
+            }
+            let first = parts[0].trim();
+            if first.contains("deg") || ["to ", "circle", "ellipse", "at "].iter().any(|k| first.starts_with(k)) { parts.remove(0); }
+            // Vị trí ghi sau màu; điểm đầu khác 0 và điểm cuối khác 100% thì trình duyệt tự thêm một đoạn.
+            let pos = |s: &str| s.split_whitespace().last().filter(|w| w.starts_with(|c: char| c.is_ascii_digit()) && w.ends_with('%')).map(str::to_owned);
+            let extra = pos(&parts[0]).is_some_and(|p| p != "0%") as usize + pos(parts.last().unwrap()).is_some_and(|p| p != "100%") as usize;
+            assert!(parts.len() - 1 + extra <= 2, "gradient quá hai đoạn: {}", parts.join(","));
+        }
+    }
+}
