@@ -13,6 +13,7 @@ OUT=target/site
 rm -rf "$OUT"; mkdir -p "$OUT"
 wasm-bindgen --target web --no-typescript --out-name app --out-dir "$OUT" target/web/wasm32-unknown-unknown/release/badminton-app.wasm
 cp web/index.html web/manifest.webmanifest web/*.png "$OUT/"
+mkdir -p "$OUT/photo"; cp apps/app/assets/photos/*.webp "$OUT/photo/"
 cd "$OUT"
 FILES=$(find . -type f | sort | sed 's/.*/"&"/' | paste -sd, -)
 VERSION=$(find . -type f | sort | xargs cat | sha256sum | cut -c1-16)

@@ -1,5 +1,5 @@
 //! Phần "game" của giao diện: icon, huy hiệu người chơi, huy hiệu hạng, sân cầu, thống kê, biểu đồ.
-//! Tất cả là SVG tự vẽ (không ảnh, không blur) để máy yếu vẫn mượt.
+//! Hình ở đây là SVG tự vẽ; ảnh nền và chỉ số người chơi ở `card.rs`. Không blur để máy yếu vẫn mượt.
 
 use crate::{Screen, backend, ctx, fmt};
 use badminton_core::AccountId;
@@ -25,7 +25,8 @@ pub static CSS: LazyLock<String> = LazyLock::new(|| {
     s += &face(600, include_bytes!("../assets/saira-latin-600.woff2"), LATIN);
     s += &face(800, include_bytes!("../assets/saira-vietnamese-800.woff2"), VI);
     s += &face(800, include_bytes!("../assets/saira-latin-800.woff2"), LATIN);
-    s + include_str!("style.css")
+    s += include_str!("style.css");
+    s + &crate::card::photo_css()
 });
 
 // ───────────────────────── Icon ─────────────────────────
@@ -177,10 +178,6 @@ pub fn tier_ix(r: i32, games: u32) -> Option<usize> {
     let rules = rating::Ruleset::v1();
     let t = rules.tier(r, games)?;
     rules.tiers.iter().position(|x| x == t)
-}
-
-pub fn tier_color(ix: Option<usize>) -> &'static str {
-    ix.map(|i| TIERS[i].light).unwrap_or("#8ea0a8")
 }
 
 /// (phần trăm thanh tiến độ, lời giải thích).
@@ -496,56 +493,6 @@ pub fn MatchFlow(m: Rc<Match>) -> Element {
 
 // ───────────────────────── Thẻ người chơi ─────────────────────────
 
-/// Thẻ lớn của một người: huy hiệu, hạng, ELO, tiến độ, phong độ. Dùng ở sảnh và hồ sơ.
-#[component]
-pub fn PlayerHero(p: AccountId) -> Element {
-    let c = ctx();
-    let st = (c.st)();
-    let me = backend::identity().map(|i| i.account()).unwrap_or(p);
-    let mut kind = use_signal(|| Kind::Singles);
-    let h = st.head(&p, kind(), &rating::Ruleset::v1());
-    let (elo, games) = (h.rating, h.games);
-    let ix = tier_ix(elo, games);
-    let (pct, hint) = tier_progress(elo, games);
-    let s = stats(&st, &me, &p, Some(kind()));
-    let full = st.display(&p);
-    let (name, tag) = full.rsplit_once('#').unwrap_or((&full, ""));
-    rsx! {
-        section { class: "hero", style: "--tier:{tier_color(ix)}",
-            CourtArt {}
-            div { class: "hero-top",
-                Who { p, size: 62, frame: "gold" }
-                div { class: "grow",
-                    div { class: "hero-name", "{name}" }
-                    div { class: "tag", "#{tag}" if backend::is_admin(&p) { span { class: "pill gold", Ic { n: "crown" } "Admin" } } }
-                }
-                div { class: "seg mini",
-                    button { class: if kind() == Kind::Singles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Singles), "Đơn" }
-                    button { class: if kind() == Kind::Doubles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Doubles), "Đôi" }
-                }
-            }
-            div { class: "hero-rank",
-                TierBadge { ix, size: 116 }
-                div { class: "grow",
-                    div { class: "tiername", "{fmt::tier(elo, games)}" }
-                    div { class: "elo", "{elo}" small { "ELO" } }
-                    div { class: "bar", div { style: "width:{pct}%" } }
-                    div { class: "small muted", "{hint}" }
-                }
-            }
-            div { class: "statrow",
-                div { b { "{s.total()}" } span { "Trận" } }
-                div { b { "{s.rate()}" } span { "Tỉ lệ thắng" } }
-                div {
-                    b { if s.streak == 0 { "–" } else { "{s.streak.abs()}" } }
-                    span { if s.streak < 0 { "Thua liền" } else { "Thắng liền" } }
-                }
-                div { if s.recent.is_empty() { b { "–" } } else { Form { recent: s.recent.clone() } } span { "Gần đây" } }
-            }
-        }
-    }
-}
-
 /// Dòng người chơi trong danh sách: bấm để mở hồ sơ.
 #[component]
 pub fn PlayerRow(p: AccountId, sub: Element, children: Element) -> Element {
@@ -554,7 +501,8 @@ pub fn PlayerRow(p: AccountId, sub: Element, children: Element) -> Element {
     let full = st.display(&p);
     let (name, tag) = full.rsplit_once('#').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((full.clone(), String::new()));
     rsx! {
-        div { class: "item",
+        div { class: "item prow",
+            crate::card::Bg { k: backend::banner(&st, &p) }
             button { class: "who", onclick: move |_| c.go(Screen::Player(p)),
                 Who { p, size: 42 }
                 span { class: "grow",

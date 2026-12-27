@@ -2,7 +2,7 @@
 //! sự kiện được xử lý theo từng pha (tài khoản → bạn bè → trận → nội dung), trong mỗi pha
 //! sắp theo (giờ ký, id). Hai máy có cùng tập sự kiện luôn ra cùng trạng thái.
 
-use crate::event::{Body, Event, EventId, MatchId, MatchResult, MediaRef, Mode, PhotoRef};
+use crate::event::{Body, Card, Event, EventId, MatchId, MatchResult, MediaRef, Mode, PhotoRef};
 use crate::identity::{AccountId, DeviceId};
 use rating::{Entry, Ruleset};
 use scoring::{Format, Kind, Team};
@@ -16,6 +16,8 @@ pub struct Account {
     pub avatar: String,
     pub devices: BTreeMap<DeviceId, DeviceInfo>,
     profile_time: (u64, EventId),
+    pub card: Card,
+    card_time: (u64, EventId),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -313,24 +315,36 @@ impl State {
             avatar: "🏸".into(),
             devices: BTreeMap::new(),
             profile_time: (0, String::new()),
+            card: Card::default(),
+            card_time: (0, String::new()),
         })
     }
 
-    fn set_profile(&mut self, e: &Event, name: &str, avatar: &str) {
+    fn set_profile(&mut self, e: &Event, name: &str, avatar: &str, card: Option<&Card>) {
         let key = (e.data.time_ms, e.id.clone());
         let a = self.account_mut(e.author());
         if key > a.profile_time {
             a.name = clean_name(name);
             a.avatar = avatar.chars().take(4).collect();
-            a.profile_time = key;
+            a.profile_time = key.clone();
+        }
+        if let Some(c) = card.filter(|_| key > a.card_time) {
+            let cut = |s: &str, n: usize| s.trim().chars().take(n).collect::<String>();
+            a.card = Card {
+                banner: cut(&c.banner, 24),
+                motto: cut(&c.motto, 60),
+                hand: cut(&c.hand, 24),
+                style: cut(&c.style, 24),
+                skills: c.skills.map(|v| v.map(|x| x.clamp(1, 99))),
+            };
+            a.card_time = key;
         }
     }
 
     fn apply_account(&mut self, e: &Event) {
         match e.body() {
-            Body::AccountCreated { name, avatar } | Body::ProfileUpdated { name, avatar } => {
-                self.set_profile(e, name, avatar)
-            }
+            Body::AccountCreated { name, avatar } => self.set_profile(e, name, avatar, None),
+            Body::ProfileUpdated { name, avatar, card } => self.set_profile(e, name, avatar, card.as_ref()),
             Body::DeviceAdded { device, label } => {
                 self.account_mut(e.author())
                     .devices
@@ -358,8 +372,8 @@ impl State {
         let t = e.data.time_ms;
         use Body::*;
         match e.body() {
-            ProfileUpdated { name, avatar } => {
-                self.set_profile(e, name, avatar);
+            ProfileUpdated { name, avatar, card } => {
+                self.set_profile(e, name, avatar, card.as_ref());
                 true
             }
             AccountCreated { .. } | DeviceAdded { .. } | DeviceRevoked { .. } => false, // chỉ khoá gốc

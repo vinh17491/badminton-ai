@@ -1,6 +1,6 @@
 ---
 tags: [mở]
-cập_nhật: 2026-12-22
+cập_nhật: 2026-12-27
 ---
 # Câu hỏi mở & rủi ro cần kiểm chứng
 
@@ -25,6 +25,7 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] Khoá ký Android cố định: lưu trong GitHub Secrets (chủ dự án cần tự đặt hoặc cho phép) để cài bản mới không phải gỡ bản cũ.
 
 ## Chưa chốt
+- [ ] **Ảnh vận động viên (D21):** giấy phép Creative Commons chỉ nói về bản quyền ảnh, không cho quyền dùng hình ảnh cá nhân để kinh doanh. App đang miễn phí và ghi rõ không được bảo trợ; **trước khi thu phí phải thay hoặc xin phép**. Riêng ảnh Nguyễn Tiến Minh do một cửa hàng đăng lên Commons, nguồn gốc chưa chắc chắn → nên thay khi có ảnh khác.
 - [ ] Admin có cần quyền thật không (ví dụ khoá thành viên, sửa trận)? Hiện chỉ là huy hiệu; cho quyền sửa trận/ELO là đổi luật A6, A8.
 - [ ] Trước khi dùng thật: đổi mật khẩu chung thành mật khẩu riêng từng người (sẽ ra tài khoản mới).
 - [ ] License mã nguồn của repo (đang công khai **không kèm license** = giữ mọi bản quyền; người khác chỉ xem được, không được phép dùng lại).

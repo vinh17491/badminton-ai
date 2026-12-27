@@ -165,6 +165,8 @@ Bước A–D làm hết được trên laptop hiện tại, test trước toàn
 - Khôi phục: nhập 12 từ trên máy mới → khoá gốc được tạo lại → máy mới tự đồng bộ lại lịch sử từ **máy bạn bè** (họ có bản sao những trận được phép xem) và từ thiết bị khác của chính mình.
 - **Nhóm tạo sẵn (D18):** app đóng kèm `apps/app/src/group.json`, là gói **đã mã hoá** chứa hồ sơ, quan hệ bạn bè ký sẵn và danh sách admin. Tab "Đăng nhập" nhận tên (có dấu hay không đều được) + mật khẩu, ra cùng tài khoản trên mọi máy. Sai mật khẩu thì không mở được gói, nên không sinh tài khoản lạ.
   - Tên thành viên và mật khẩu chỉ nằm ở `test-accounts.local.json` trên máy chủ dự án (không vào git). Tạo lại gói: `cargo run --release -p badminton-core --example make_group -- test-accounts.local.json apps/app/src/group.json`.
+  - **Thêm người vào gói (D21):** chạy lại lệnh trên với cùng mật khẩu thì gói được *mở rộng*: người cũ giữ nguyên ID và ELO, người mới tự là bạn của mọi người. Máy đã đăng nhập tự nhận người mới khi mở bản app mới, không phải đăng nhập lại.
+  - **Thẻ người chơi (D21):** sự kiện đổi hồ sơ mang thêm ảnh nền, câu nói, lối đánh, tay thuận, sáu điểm tự chấm. Không đổi thì không ghi trường này, để chữ ký của sự kiện cũ vẫn đúng. Bản app cũ hơn D21 không đọc được sự kiện có thẻ → cả nhóm cần mở lại app để cập nhật.
   - **Đổi tên hoặc mật khẩu rồi tạo lại gói = tài khoản mới** (ID khác), không giữ ELO cũ.
   - Mật khẩu chung nghĩa là ai trong nhóm cũng vào được tài khoản của nhau. Chỉ dùng để test.
   - Admin: huy hiệu "👑 Admin" ở màn hình Tôi. Không có quyền sửa trận hay ELO của người khác.

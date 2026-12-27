@@ -41,7 +41,8 @@ pub fn data_dir() -> PathBuf {
 
 #[cfg(target_arch = "wasm32")]
 pub async fn init_web() -> Result<()> {
-    let s = Store::open_web().await?;
+    let mut s = Store::open_web().await?;
+    upgrade_group(&mut s)?;
     *IDENT.lock().unwrap() = s.identity()?;
     let _ = STORE.set(Mutex::new(s));
     Ok(())
@@ -52,7 +53,8 @@ pub fn init() -> Result<()> {
     if STORE.get().is_some() {
         return Ok(());
     }
-    let s = Store::open(&data_dir())?;
+    let mut s = Store::open(&data_dir())?;
+    upgrade_group(&mut s)?;
     *IDENT.lock().unwrap() = s.identity()?;
     let _ = STORE.set(Mutex::new(s));
     Ok(())
@@ -102,9 +104,48 @@ pub fn login(name: &str, password: &str) -> Result<Identity> {
         for e in &l.events {
             s.insert(e)?;
         }
-        s.kv_set("group_admins", &serde_json::to_string(&l.admins)?)?;
+        save_group(&mut s, &l)?;
     }
     create_account(Some(&l.phrase), "", "")
+}
+
+fn save_group(s: &mut Store, l: &badminton_core::group::Login) -> Result<()> {
+    s.kv_set("group_admins", &serde_json::to_string(&l.admins)?)?;
+    s.kv_set("group_banners", &serde_json::to_string(&l.banners)?)?;
+    s.kv_set("group_pack", &group_tag())
+}
+
+fn group_tag() -> String {
+    blake3::hash(GROUP.as_bytes()).to_hex()[..16].to_string()
+}
+
+/// App có gói nhóm mới (thêm người, ảnh nền) thì máy đã đăng nhập tự nhận, không phải đăng nhập lại.
+fn upgrade_group(s: &mut Store) -> Result<()> {
+    let tag = group_tag();
+    let Some(phrase) = s.recovery_phrase()? else { return Ok(()) };
+    if s.kv_get("group_pack")?.as_deref() == Some(tag.as_str()) {
+        return Ok(());
+    }
+    let pack: badminton_core::group::Pack = serde_json::from_str(GROUP)?;
+    match pack.reopen(&phrase) {
+        Some(l) => {
+            for e in &l.events {
+                s.insert(e)?;
+            }
+            save_group(s, &l)
+        }
+        None => s.kv_set("group_pack", &tag), // tài khoản ngoài nhóm
+    }
+}
+
+/// Khoá ảnh nền của một người: tự chọn > mặc định của nhóm > sân đấu.
+pub fn banner(st: &State, id: &AccountId) -> String {
+    if let Some(a) = st.accounts.get(id).filter(|a| !a.card.banner.is_empty()) {
+        return a.card.banner.clone();
+    }
+    let v = store().kv_get("group_banners").ok().flatten().unwrap_or_default();
+    let all: Vec<(AccountId, String)> = serde_json::from_str(&v).unwrap_or_default();
+    all.into_iter().find(|b| b.0 == *id).map(|b| b.1).unwrap_or_else(|| "arena".into())
 }
 
 /// Admin của nhóm tạo sẵn. Chỉ là vai trò hiển thị: KHÔNG có quyền sửa trận của người khác.
@@ -156,7 +197,28 @@ mod tests {
         assert_eq!(st.rejected, 0);
         assert_eq!(st.name(&me), name);
         assert_eq!(st.friends_of(&me).len(), members.len() - 1);
+        assert_eq!(banner(&st, &me), expect["banner"].as_str().unwrap());
         assert_eq!(is_admin(&me), expect["admin"].as_bool().unwrap());
         assert_eq!(st.accounts.keys().filter(|id| is_admin(id)).count(), 1);
+    }
+
+    /// Máy đã đăng nhập từ gói cũ mở app mới: giữ tài khoản, tự có thêm người và ảnh nền.
+    /// `LOGIN_AS=<tên> BADMINTON_DATA=<dữ liệu tạo bằng gói cũ> cargo test -p badminton-app -- --ignored group_upgrade`
+    #[test]
+    #[ignore = "cần dữ liệu của bản app cũ"]
+    fn group_upgrade() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-accounts.local.json");
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let name = std::env::var("LOGIN_AS").expect("đặt LOGIN_AS");
+        let members = v["members"].as_array().unwrap();
+        init().unwrap();
+        let me = identity().expect("vẫn đang đăng nhập").account();
+        let st = build_state();
+        assert_eq!((st.rejected, st.name(&me)), (0, name));
+        assert_eq!(st.friends_of(&me).len(), members.len() - 1);
+        for m in members {
+            let id = st.accounts.keys().find(|id| st.name(id) == m["name"].as_str().unwrap()).expect("có đủ người");
+            assert_eq!(banner(&st, id), m["banner"].as_str().unwrap());
+        }
     }
 }

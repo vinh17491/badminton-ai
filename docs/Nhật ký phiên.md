@@ -9,6 +9,20 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-27 — Phiên 7 (giao diện sáng, thẻ người chơi)
+**Đã làm**
+- D21: bỏ nền tối. Nền nhà thi đấu, khối trắng, ảnh nền vận động viên cho từng người ở sảnh, hồ sơ, phòng chờ, màn đối đầu, bục xếp hạng và danh sách. Máy tính hiện hai cột.
+- Vòng chỉ số sáu nhánh: Thực chiến (Ghi điểm, Phòng thủ, Giao cầu, Bản lĩnh, Bền bỉ, Phong độ) và Tự chấm (Đập cầu, Phòng thủ, Trên lưới, Tốc độ, Thể lực, Chiến thuật). Xem hồ sơ bạn thì chồng thêm chỉ số của mình.
+- Người chơi tự đổi ảnh nền, câu nói, lối đánh, tay thuận.
+- Mở rộng gói nhóm test thêm 2 người mà không ai mất tài khoản; máy đã đăng nhập tự nhận.
+
+**Test:** 61 pass. Đăng nhập đủ 9 tài khoản; máy tạo bằng gói cũ mở bản mới vẫn đúng tài khoản và có đủ người. Chạy thật bằng Edge: trận đơn hai máy, trận đôi bốn máy, lưu thẻ và máy bạn nhìn thấy; không lỗi console, không tràn ngang từ 320 px, tương phản chữ trên nền phẳng đạt 4.5:1.
+
+**Chưa kiểm chứng**
+- Điện thoại thật; độ mượt trên máy yếu; màn quay video và chọn ảnh sau phân tích (chỉ đổi màu).
+
+---
+
 ## 2026-12-23 — Phiên 6 (giao diện kiểu game)
 **Đã làm**
 - D20: làm lại toàn bộ giao diện. Thêm trang hồ sơ bạn bè, tỉ lệ thắng, chuỗi trận, 8 huy chương, biểu đồ ELO, diễn biến trận theo từng pha, cơ hội thắng theo ELO, sơ đồ ô giao cầu, báo điểm quyết định.

@@ -136,7 +136,12 @@ fn accounts_devices_and_profile() {
     log.push(a.ev(Body::ProfileUpdated {
         name: "Minh Pro".into(),
         avatar: "🔥".into(),
+        card: Some(event::Card { banner: "lindan".into(), skills: Some([0, 50, 200, 1, 99, 70]), ..Default::default() }),
     }));
+    // Đổi tên sau đó mà không gửi thẻ thì thẻ giữ nguyên; JSON không có khoá `card` (chữ ký bản cũ vẫn khớp).
+    let plain = a.ev(Body::ProfileUpdated { name: "Minh Pro".into(), avatar: "🔥".into(), card: None });
+    assert!(!serde_json::to_string(&plain).unwrap().contains("card"));
+    log.push(plain);
     // Thiết bị lạ ký thay tài khoản → bị bỏ.
     let rogue = Keypair::generate();
     let fake = Event::sign(
@@ -148,6 +153,7 @@ fn accounts_devices_and_profile() {
             body: Body::ProfileUpdated {
                 name: "Hacked".into(),
                 avatar: "".into(),
+                card: None,
             },
         },
         &rogue,
@@ -155,6 +161,9 @@ fn accounts_devices_and_profile() {
     log.push(fake);
     let s = State::build(log.iter());
     assert_eq!(s.name(&a.acc()), "Minh Pro");
+    let card = &s.accounts[&a.acc()].card;
+    assert_eq!(card.banner, "lindan");
+    assert_eq!(card.skills, Some([1, 50, 99, 1, 99, 70]));
     assert_eq!(s.rejected, 1);
     assert!(s.display(&a.acc()).starts_with("Minh Pro#"));
 }

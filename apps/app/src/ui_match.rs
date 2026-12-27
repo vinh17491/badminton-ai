@@ -2,6 +2,7 @@
 //! rồi video, phân tích, bộ sưu tập ảnh, ghi chú, bình luận. LOCAL_FIRST mục 3, 5, 6, 10, 11.
 
 use crate::analysis::{self, Job};
+use crate::card::Bg;
 use crate::game::{self, CourtArt, Ic, MatchFlow, ServeCourt, TierBadge, Who};
 use crate::ui_feed::{Photo, ReactionBar, ranked};
 use crate::{Ctx, Screen, backend, ctx, fmt};
@@ -118,7 +119,8 @@ fn Versus(m: Rc<Match>) -> Element {
                             else { ("seat wait", "Đang chờ") };
                         rsx! {
                             div { key: "{p}", class: "{cls}",
-                                Who { p, size: 62, frame: if cls == "seat on" { "gold" } else { "" } }
+                                Bg { k: backend::banner(&st, &p) }
+                                Who { p, size: 42, frame: if cls == "seat on" { "gold" } else { "" } }
                                 b { "{st.name(&p)}" }
                                 span { class: "muted", "{txt}" }
                             }
@@ -142,7 +144,8 @@ fn Versus(m: Rc<Match>) -> Element {
                         let h = st.head(p, m.kind, &rules);
                         rsx! {
                             div { key: "{p}", class: "vp",
-                                Who { p: *p, size: if ids.len() > 1 { 56 } else { 84 }, frame: k }
+                                Bg { k: backend::banner(&st, p) }
+                                Who { p: *p, size: if ids.len() > 1 { 38 } else { 52 }, frame: "white" }
                                 b { "{st.name(p)}" }
                                 span { class: "small", "{fmt::tier(h.rating, h.games)} · {h.rating}" }
                             }
@@ -154,6 +157,11 @@ fn Versus(m: Rc<Match>) -> Element {
     };
     rsx! {
         section { class: "versus",
+            if verdict == Some(true) {
+                div { class: "feathers", "aria-hidden": "true",
+                    for i in 0..14 { i { key: "{i}", style: "left:{(i * 37 + 5) % 98}%;animation-delay:{(i * 53 % 17) as f32 / 10.0}s;--dx:{(i * 29 % 90) - 45}px;--r:{(i * 97 % 700) - 350}deg" } }
+                }
+            }
             if let Some(v) = verdict { div { class: if v { "banner win" } else { "banner loss" }, if v { "Chiến thắng" } else { "Thất bại" } } }
             div { class: if t.a.len() > 1 { "arena duo" } else { "arena" },
                 {side(&t.a, Team::A)}

@@ -32,6 +32,20 @@ pub enum MediaRef {
     Photo(String),
 }
 
+/// Thẻ cá nhân do chính người chơi trang trí (D21). Chỉ để hiển thị, không ảnh hưởng ELO.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Card {
+    /// Khoá ảnh nền đóng kèm app (vd "lindan"); rỗng = mặc định.
+    pub banner: String,
+    pub motto: String,
+    /// Tay thuận, lối đánh: chữ tự chọn trong app.
+    pub hand: String,
+    pub style: String,
+    /// Sáu chỉ số TỰ CHẤM 1–99, theo thứ tự `SELF_AXES` trong app.
+    pub skills: Option<[u8; 6]>,
+}
+
 /// Kết quả trận: tỷ số từng ván + bên thắng.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MatchResult {
@@ -53,6 +67,9 @@ pub enum Body {
     ProfileUpdated {
         name: String,
         avatar: String,
+        /// Không có (bản cũ) = giữ thẻ hiện tại. Phải bỏ qua khi rỗng để chữ ký sự kiện cũ vẫn khớp.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        card: Option<Card>,
     },
     /// Ký bằng KHOÁ GỐC: cho phép một thiết bị đại diện tài khoản.
     DeviceAdded {
@@ -306,6 +323,7 @@ mod tests {
             Body::ProfileUpdated {
                 name: "Minh".into(),
                 avatar: "🏸".into(),
+                card: None,
             },
         );
         assert!(e.verify());

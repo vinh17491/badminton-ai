@@ -1,10 +1,12 @@
 //! Bảng tin trận đấu (kiểu mạng xã hội) — LOCAL_FIRST mục 6.
 
-use crate::game::{self, Ic, PlayerHero, Who};
+use crate::card::{self, Bg, MiniCard, PlayerHero, Radar};
+use crate::game::{self, Ic, TierBadge, Who};
 use crate::{Screen, backend, ctx, fmt, net};
 use badminton_core::Body;
 use badminton_core::state::{Match, Phase};
 use dioxus::prelude::*;
+use scoring::Kind;
 use std::time::Duration;
 
 pub const REACTIONS: [&str; 6] = ["👍", "❤️", "🔥", "👏", "😮", "😂"];
@@ -24,6 +26,14 @@ pub fn Feed() -> Element {
     let open: Vec<String> = feed.iter().filter(|m| mine_open(m) && !invites.contains(&m.id)).map(|m| m.id.clone()).collect();
     let rest: Vec<String> = feed.iter().filter(|m| !mine_open(m)).map(|m| m.id.clone()).collect();
     let peers = net::shared().peers.values().filter(|p| p.last_seen.elapsed().as_secs() < net::ALIVE_S && p.account != me.to_hex()).count();
+    let rules = rating::Ruleset::v1();
+    let head = st.head(&me, Kind::Singles, &rules);
+    let board = st.leaderboard(&me, Kind::Singles, &rules);
+    let place = board.iter().position(|b| b.0 == me).map_or(1, |i| i + 1);
+    let mut friends = st.friends_of(&me);
+    friends.sort_by_key(|p| std::cmp::Reverse(st.head(p, Kind::Singles, &rules).rating.max(st.head(p, Kind::Doubles, &rules).rating)));
+    let skill = card::tally(&st, &me, &me).axes();
+    let accent = card::photo(&backend::banner(&st, &me)).accent;
     rsx! {
         div { class: "topbar",
             div { class: "brand", "Badminton" b { "AI" } }
@@ -32,15 +42,40 @@ pub fn Feed() -> Element {
                 if peers > 0 { "Đang nối {peers} máy" } else if crate::WEB { "Kết nối" } else { "Đồng bộ" }
             }
         }
-        PlayerHero { p: me }
-        button { class: "primary cta", onclick: move |_| c.go(Screen::NewMatch), Ic { n: "play" } "Vào trận" }
         for mid in invites {
             InviteCard { key: "inv{mid}", mid: mid.clone() }
         }
         if !open.is_empty() {
-            h2 { "Đang diễn ra" }
             for mid in open { OpenRow { key: "open{mid}", mid: mid.clone() } }
         }
+        div { class: "cols",
+        div {
+        PlayerHero { p: me }
+        div { class: "tiles", style: "--me:{accent}",
+            button { class: "tile play", onclick: move |_| c.go(Screen::NewMatch),
+                Bg { k: "smash" }
+                b { "Vào trận" }
+                span { "Đơn hoặc đôi, xếp hạng hoặc giao hữu" }
+                i { Ic { n: "play" } }
+            }
+            button { class: "tile", onclick: move |_| c.go(Screen::Ranking),
+                span { class: "corner", TierBadge { ix: game::tier_ix(head.rating, head.games), size: 58 } }
+                span { class: "place", "#{place}" }
+                b { "Xếp hạng" }
+                span { "trong {board.len()} người, đánh đơn" }
+            }
+            button { class: "tile", onclick: move |_| c.go(Screen::Profile),
+                Radar { labels: card::REAL_AXES, v: skill, mini: true }
+                b { "Chỉ số" }
+                span { if let Some(o) = card::overall(&skill) { "Tổng {o}" } else { "Mở sau 2 trận" } }
+            }
+        }
+        if !friends.is_empty() {
+            h2 { "Đối thủ và đồng đội" }
+            div { class: "roster", for p in friends { MiniCard { key: "{p}", p } } }
+        }
+        }
+        div {
         h2 { "Lịch sử đấu" }
         if rest.is_empty() {
             div { class: "card empty",
@@ -51,6 +86,8 @@ pub fn Feed() -> Element {
         }
         for mid in rest {
             MatchCard { key: "{mid}", mid: mid.clone() }
+        }
+        }
         }
     }
 }
@@ -142,7 +179,7 @@ pub fn MatchCard(mid: String) -> Element {
     rsx! {
         article { class: "match {edge}",
             div { class: "click", onclick: move |_| c.go(Screen::Match(open.clone())),
-                div { class: "row spread",
+                div { class: "mh",
                     div {
                         match mine {
                             Some(true) => rsx! { span { class: "verdict", "Thắng" } },

@@ -51,7 +51,7 @@ impl Store {
         self.append(&id, Body::DeviceAdded { device: id.device_id(), label: device_label.into() })?;
         if restoring && !name.trim().is_empty() {
             // Không biết tên cũ cho tới khi đồng bộ; chỉ đặt tên nếu người dùng nhập.
-            self.append(&id, Body::ProfileUpdated { name: name.into(), avatar: avatar.into() })?;
+            self.append(&id, Body::ProfileUpdated { name: name.into(), avatar: avatar.into(), card: None })?;
         }
         Ok(id)
     }
@@ -103,7 +103,7 @@ mod tests {
         assert!(s.identity().unwrap().is_none());
         let id = s.create_identity(None, "Minh", "🏸", "laptop").unwrap();
         assert!(s.create_identity(None, "X", "", "").is_err());
-        s.append(&id, Body::ProfileUpdated { name: "Minh 2".into(), avatar: "🔥".into() }).unwrap();
+        s.append(&id, Body::ProfileUpdated { name: "Minh 2".into(), avatar: "🔥".into(), card: None }).unwrap();
         drop(s);
         let s = Store::open(&d).unwrap();
         let id2 = s.identity().unwrap().unwrap();
