@@ -588,7 +588,7 @@ pub fn Ranking() -> Element {
                     TierBadge { ix: Some(i), size: 96 }
                     b { "{t.name}" }
                     span { class: "muted num", if i == 0 { "dưới {rules.tiers[1].min_rating}" } else { "{rules.tiers[i].min_rating}" } }
-                    if my_ix == Some(i) { small { "Bạn ở đây" } } else if soon == Some(i) { small { "Tạm tính của bạn" } }
+                    if my_ix == Some(i) { small { "Bạn ở đây" } } else if soon == Some(i) { small { "Tạm tính" } }
                 }
             }
         }
