@@ -1,6 +1,7 @@
 //! Bảng tin trận đấu (kiểu mạng xã hội) — LOCAL_FIRST mục 6.
 
 use crate::card::{self, Art, Bg, MiniCard, PlayerHero, Radar};
+use badminton_core::AccountId;
 use crate::fun::{QuestCard, RivalTile};
 use crate::game::{self, Ic};
 use crate::{Screen, backend, ctx, fmt};
@@ -25,17 +26,23 @@ pub fn Feed() -> Element {
     let open: Vec<String> = feed.iter().filter(|m| mine_open(m)).map(|m| m.id.clone()).collect();
     let rest: Vec<String> = feed.iter().filter(|m| !mine_open(m)).map(|m| m.id.clone()).collect();
     let rules = rating::Ruleset::v1();
-    let board = st.leaderboard(&me, Kind::Singles, &rules);
-    let place = board.iter().position(|b| b.0 == me).map_or(1, |i| i + 1);
+    let (board, _) = crate::fun::ladder(&st, &me, Kind::Singles);
+    let place = board.iter().position(|b| b.0 == me).map(|i| i + 1);
     let mut friends = st.friends_of(&me);
     friends.sort_by_key(|p| std::cmp::Reverse(st.head(p, Kind::Singles, &rules).rating.max(st.head(p, Kind::Doubles, &rules).rating)));
     let skill = card::tally(&st, &me, &me).axes();
+    let own = st.accounts.get(&me).and_then(|a| a.card.skills).map(|s| s.map(Some));
+    let played = feed.iter().filter(|m| game::won(m, &me).is_some()).count();
+    let fresh = played == 0 && open.is_empty();
+    let mut more = use_signal(|| 0usize);
+    let hidden = rest.len().saturating_sub(FULL + (more() + 1) * SLIM);
     let accent = card::photo(&backend::banner(&st, &me)).accent;
     rsx! {
         Led {}
         if !open.is_empty() {
             div { class: "opens", for mid in open { OpenRow { key: "open{mid}", mid: mid.clone() } } }
         }
+        if fresh { FirstMatch { friends: friends.clone() } }
         div { class: "lobby",
             div { class: "l-hero", PlayerHero { p: me } }
             div { class: "tiles", style: "--me:{accent}",
@@ -48,14 +55,15 @@ pub fn Feed() -> Element {
                 }
                 button { class: "tile standing", onclick: move |_| c.go(Screen::Ranking),
                     Art { k: "trophy" }
-                    span { class: "place", small { "#" } "{place}" }
+                    if let Some(n) = place { span { class: "place", small { "#" } "{n}" } }
                     b { "Xếp hạng" }
-                    span { "trong {board.len()} người, đánh đơn" }
+                    span { if place.is_some() { "trong {board.len()} người đánh đơn" } else { "Đánh 1 trận đơn để có tên" } }
                 }
                 button { class: "tile", onclick: move |_| c.go(Screen::Profile),
-                    Radar { labels: card::REAL_AXES, v: skill, mini: true }
+                    if let (Some(v), true) = (own, played < 2) { Radar { labels: card::SELF_AXES, v, mini: true } }
+                    else { Radar { labels: card::REAL_AXES, v: skill, mini: true } }
                     b { "Chỉ số" }
-                    span { if let Some(o) = card::overall(&skill) { "Tổng {o}" } else { "Mở sau 2 trận" } }
+                    span { if let Some(o) = card::overall(&skill) { "Tổng {o}" } else if played >= 2 { "Chưa đủ để tính tổng" } else if own.is_some() { "Bạn tự chấm" } else { "Mở sau {2 - played} trận nữa" } }
                 }
             }
             div { class: "low", QuestCard {} RivalTile {} }
@@ -66,17 +74,79 @@ pub fn Feed() -> Element {
                 }
             }
         }
-        h2 { "Lịch sử đấu" }
-        if rest.is_empty() {
-            div { class: "card empty",
-                Art { k: "shuttle" }
-                b { "Chưa có trận nào kết thúc" }
-                p { class: "muted small", "Bấm Vào trận, chọn người chơi, bấm điểm trên một máy là đủ. Trận của bạn và của bạn bè sẽ hiện ở đây." }
-                button { class: "primary", onclick: move |_| c.go(Screen::NewMatch), Ic { n: "play" } "Vào trận" }
+        if !rest.is_empty() {
+            h2 { "Lịch sử đấu" }
+            div { class: "history", for mid in rest.iter().take(FULL) { MatchCard { key: "{mid}", mid: mid.clone() } } }
+            if rest.len() > FULL {
+                div { class: "log", for mid in rest.iter().skip(FULL).take((more() + 1) * SLIM) { MatchLine { key: "{mid}", mid: mid.clone() } } }
             }
+            if hidden > 0 { button { class: "ghost big", onclick: move |_| more += 1, "Xem thêm {hidden.min(SLIM)} trận cũ hơn" } }
         }
-        div { class: "history",
-            for mid in rest { MatchCard { key: "{mid}", mid: mid.clone() } }
+    }
+}
+
+/// Lịch sử: vài trận mới nhất hiện thẻ có ảnh, trận cũ hơn một dòng không ảnh cho nhẹ máy và dễ dò.
+const FULL: usize = 3;
+const SLIM: usize = 12;
+
+/// Lời mở màn cho người chưa đánh trận nào: đúng một việc nên làm trước.
+#[component]
+fn FirstMatch(friends: Vec<AccountId>) -> Element {
+    let c = ctx();
+    let alone = friends.is_empty();
+    let steps = [
+        ("friends", if alone { "Kết bạn" } else { "Chọn đối thủ" }, if alone { "Trận đấu chỉ chọn được người trong danh sách bạn bè.".to_string() } else { format!("Nhóm có {} người đang chờ.", friends.len()) }),
+        ("whistle", "Bấm điểm", "Một máy bấm cho cả hai bên, app lo luật.".to_string()),
+        ("trophy", "Nhận ELO", "Lưu kết quả là tính ngay, 10 trận thì có hạng.".to_string()),
+    ];
+    rsx! {
+        section { class: "first",
+            div { class: "first-t",
+                h2 { "Trận đầu tiên của bạn" }
+                button { class: "primary cta", onclick: move |_| c.go(if alone { Screen::Friends } else { Screen::NewMatch }),
+                    if alone { Ic { n: "friends" } "Thêm bạn bè" } else { Ic { n: "play" } "Vào trận" }
+                }
+            }
+            ol { for (i, (icon, t, sub)) in steps.into_iter().enumerate() {
+                li { key: "{i}", class: if i == 0 { "now" }, span { class: "first-i", Ic { n: icon } } div { b { "{t}" } span { "{sub}" } } }
+            } }
+        }
+    }
+}
+
+/// Một trận cũ trên một dòng.
+#[component]
+fn MatchLine(mid: String) -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let Some(m) = st.matches.get(&mid) else { return rsx! {} };
+    let me = backend::identity().map(|i| i.account());
+    let mine = me.and_then(|me| game::won(m, &me));
+    let delta = me.and_then(|me| m.elo.get(&me)).map(|l| l.delta);
+    let (a, b) = match &m.teams {
+        Some(t) => (fmt::names(&st, &t.a), fmt::names(&st, &t.b)),
+        None => (fmt::names(&st, &m.players()), String::new()),
+    };
+    let won = m.result.as_ref().map(|r| r.winner);
+    let (cls, word) = match mine {
+        Some(true) => ("win", "Thắng"),
+        Some(false) => ("loss", "Bại"),
+        None if won.is_none() => ("", fmt::phase(m).0),
+        None => ("", "Bạn bè"),
+    };
+    let when = fmt::ago(m.created_ms);
+    rsx! {
+        article { class: "match slim {cls}",
+            button { class: "click", onclick: move |_| c.go(Screen::Match(mid.clone())),
+                span { class: "sl-r", "{word}" }
+                span { class: "sl-who",
+                    span { class: if won == Some(scoring::Team::B) { "lose" }, "{a}" }
+                    if !b.is_empty() { i { "gặp" } span { class: if won == Some(scoring::Team::A) { "lose" }, "{b}" } }
+                }
+                span { class: "sl-s", "{fmt::score(m)}" }
+                span { class: "sl-m", "{fmt::kind(m.kind)} · {when}" }
+                if let Some(d) = delta { span { class: if d >= 0 { "elo-up" } else { "elo-down" }, if d >= 0 { "+{d}" } else { "−{-d}" } } } else { span {} }
+            }
         }
     }
 }
@@ -184,8 +254,8 @@ pub fn MatchCard(mid: String) -> Element {
                 p { class: "muted small mwhen", "{fmt::kind(m.kind)} · {ranked(m)} · {when}" }
                 if let Some(h) = cover { Photo { hash: h, class: "cover" } }
                 div { class: "badges",
-                    span { class: if m.has_video() { "badge on" } else { "badge" }, Ic { n: "camera" } if m.has_video() { "Có video" } else { "Chưa có video" } }
-                    span { class: if m.analyzed() { "badge on" } else { "badge" }, Ic { n: "scan" } if m.analyzed() { "Đã phân tích" } else { "Chưa phân tích" } }
+                    if m.has_video() { span { class: "badge on", Ic { n: "camera" } "Có video" } }
+                    if m.analyzed() { span { class: "badge on", Ic { n: "scan" } "Đã phân tích" } }
                     if photos > 0 { span { class: "badge on", Ic { n: "photo" } "{photos} ảnh" } }
                 }
             }
