@@ -4,8 +4,14 @@ set -u
 mkdir -p smoke-out
 adb install -r smoke.apk
 adb logcat -c
-adb shell am start -n dev.badmintonai.app/dev.dioxus.main.MainActivity
-sleep 40
+start() { adb shell am start -n dev.badmintonai.app/dev.dioxus.main.MainActivity; sleep 40; }
+start
+# Play services của máy ảo đôi khi tự khởi động lại và Android tắt lây app đang dùng font của nó.
+# Chỉ đúng lý do đó mới mở lại một lần; app tự sập thì vẫn tính là lỗi.
+if [ -z "$(adb shell pidof dev.badmintonai.app | tr -d '\r')" ] &&
+   adb logcat -d | grep -q "Killing .*dev.badmintonai.app.*depends on provider com.google.android.gms"; then
+  echo "Máy ảo tắt app vì Play services khởi động lại, mở lại một lần"; start
+fi
 adb exec-out screencap -p > smoke-out/android-1.png
 adb logcat -d > smoke-out/logcat.txt
 PID=$(adb shell pidof dev.badmintonai.app | tr -d '\r')
