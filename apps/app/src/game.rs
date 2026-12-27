@@ -26,7 +26,7 @@ pub static CSS: LazyLock<String> = LazyLock::new(|| {
     s += &face(800, include_bytes!("../assets/saira-vietnamese-800.woff2"), VI);
     s += &face(800, include_bytes!("../assets/saira-latin-800.woff2"), LATIN);
     s += include_str!("style.css");
-    s + &crate::card::photo_css()
+    s + &crate::card::photo_css() + &crate::card::art_css()
 });
 
 // ───────────────────────── Icon ─────────────────────────
@@ -38,6 +38,8 @@ fn icon_path(n: &str) -> &'static str {
         "play" => "M4 4l9.500 9.500M20 4l-9.500 9.500M4 4v4l8 8M20 4v4l-8 8M6 15l3 3M18 15l-3 3M7.500 16.500 4 20M16.500 16.500 20 20",
         "trophy" => "M7 4h10v6a5 5 0 0 1-10 0V4ZM7 6H3.500c0 3.500 1.500 5 4 5M17 6h3.500c0 3.500-1.500 5-4 5M12 15v3M8 20.500h8M9.500 18h5",
         "user" => "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20.500c.6-4.500 3.600-6.500 8-6.500s7.400 2 8 6.500",
+        "cloudoff" => "M8 18.500H7a4.500 4.500 0 0 1-1-8.900M9.500 6.200A6 6 0 0 1 17.700 11a3.800 3.800 0 0 1 2.600 6M4 4l16 16",
+        "motion" => "M3 8h9M3 12h6M3 16h9M14 6l6 6-6 6",
         "sync" => "M20 5v5h-5M4 19v-5h5M19.500 10A8 8 0 0 0 5.500 7.500M4.500 14a8 8 0 0 0 14 2.500",
         "link" => "M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.600-5.600L12 7.200M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.600 5.600l1.400-1.300",
         "camera" => "M3 7h11v10H3zM14 10.500 21 7v10l-7-3.500",
@@ -223,7 +225,12 @@ pub fn TierBadge(ix: Option<usize>, #[props(default = 64)] size: u32) -> Element
             )
         }
     };
-    rsx! { svg { class: "tierbadge", view_box: "0 0 100 100", width: "{size}", height: "{size}", "aria-hidden": "true", dangerous_inner_html: "{svg}" } }
+    // Cỡ lớn dùng huy hiệu 3D động; bản vẽ SVG vẫn nằm cạnh để hiện khi tắt chuyển động.
+    let big = (size >= 56).then(|| ix.unwrap_or(TIERS.len()));
+    rsx! {
+        if let Some(i) = big { i { class: "art tier3d art-tier{i}", style: "width:{size}px;height:{size}px", "aria-hidden": "true" } }
+        svg { class: "tierbadge", view_box: "0 0 100 100", width: "{size}", height: "{size}", "aria-hidden": "true", dangerous_inner_html: "{svg}" }
+    }
 }
 
 // ───────────────────────── Sân cầu ─────────────────────────

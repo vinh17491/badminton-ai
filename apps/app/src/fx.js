@@ -2,6 +2,52 @@
 // Âm thanh tổng hợp tại chỗ nên không cần file nhạc.
 (() => {
   if (window.fx) return;
+  const still = () => !!document.querySelector(".app.still");
+  // Số đếm lên khi vừa hiện. Kết thúc luôn đọc lại data-n nên không lệch với dữ liệu.
+  const count = (e) => {
+    const end = +e.dataset.n, t = e.firstChild;
+    if (still() || !end || !t || t.nodeType !== 3) return;
+    const t0 = performance.now(), from = Math.round(end * 0.8);
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 800), v = k === 1 ? e.dataset.n : Math.round(from + (+e.dataset.n - from) * (1 - (1 - k) ** 3));
+      t.nodeValue = v;
+      if (k < 1 && e.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const scan = (n) => { if (n.nodeType === 1) { if (n.dataset.n) count(n); n.querySelectorAll("[data-n]").forEach(count); } };
+  new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach(scan))).observe(document.body, { childList: true, subtree: true });
+  scan(document.body);
+  // Máy yếu: đo tốc độ vẽ vài lần sau khi mở, chậm hẳn thì chuyển sang chế độ nhẹ và nhớ lại.
+  const root = document.documentElement;
+  if (Date.now() - localStorage.getItem("bmLite") < 3 * 864e5) root.classList.add("lite");
+  const probe = (left, slow) => setTimeout(() => {
+    if (document.hidden || still()) return probe(left, slow);
+    let n = 0, t0 = performance.now();
+    const f = (t) => {
+      n++;
+      if (t - t0 < 1500) return requestAnimationFrame(f);
+      slow += n / 1.5 < 26;
+      if (left > 1) return probe(left - 1, slow);
+      if (slow >= 2) { root.classList.add("lite"); localStorage.setItem("bmLite", Date.now()); }
+    };
+    requestAnimationFrame(f);
+  }, 2500);
+  if (!root.classList.contains("lite")) probe(3, 0);
+  // Thẻ nghiêng theo chuột, chỉ khi có chuột thật.
+  if (matchMedia("(hover: hover)").matches) {
+    let cur;
+    const drop = () => { if (cur) for (const k of ["--rx", "--ry"]) cur.style.removeProperty(k); cur = null; };
+    addEventListener("pointermove", (ev) => {
+      const e = ev.target.closest?.(".tilt");
+      if (e !== cur) drop();
+      if (!e || still()) return;
+      cur = e;
+      const r = e.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+      for (const [k, v] of [["--rx", (0.5 - y) * 13 + "deg"], ["--ry", (x - 0.5) * 13 + "deg"], ["--mx", x * 100 + "%"], ["--my", y * 100 + "%"]]) e.style.setProperty(k, v);
+    }, { passive: true });
+    document.addEventListener("pointerleave", drop);
+  }
   let ac, file, url;
   const audio = () => {
     ac ??= new (window.AudioContext || window.webkitAudioContext)();

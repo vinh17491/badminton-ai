@@ -2,7 +2,7 @@
 //! rồi video, phân tích, bộ sưu tập ảnh, ghi chú, bình luận. LOCAL_FIRST mục 3, 5, 6, 10, 11.
 
 use crate::analysis::{self, Job};
-use crate::card::Bg;
+use crate::card::{Art, Bg};
 use crate::fun;
 use crate::game::{self, CourtArt, Ic, MatchFlow, ServeCourt, TierBadge, Who};
 use crate::ui_feed::{Photo, ReactionBar, ranked};
@@ -36,6 +36,10 @@ pub fn MatchPage(mid: String) -> Element {
         // Đang bấm điểm thì bảng điểm lên đầu, mọi thứ khác nhường chỗ.
         if !keeping {
         Versus { m: Rc::new(m.clone()) }
+        }
+        div { class: if keeping { "matchgrid keeping" } else { "matchgrid" },
+        div {
+        if !keeping {
         div { class: "infoline",
             span { class: "pill {cls}", "{label}" }
             span { class: "muted small", "{fmt::kind(m.kind)} · {ranked(&m)} · {mode} · {fmt::ago(m.created_ms)}" }
@@ -78,11 +82,15 @@ pub fn MatchPage(mid: String) -> Element {
             Fix { m: Rc::new(m.clone()) }
         }
         MatchFlow { m: Rc::new(m.clone()) }
+        }
+        div {
         if m.result.is_some() || m.has_video() || !m.photos.is_empty() {
             Media { m: Rc::new(m.clone()) }
         }
         Note { m: Rc::new(m.clone()) }
         Comments { m: Rc::new(m.clone()) }
+        }
+        }
         if is_owner && m.result.is_none() && m.phase != Phase::Cancelled {
             button { class: "danger big", onclick: { let id = mid.clone(); move |_| { if c.act(Body::MatchCancelled { match_id: id.clone() }) { c.say("Đã huỷ trận") } } }, "Huỷ trận" }
         }
@@ -166,7 +174,7 @@ fn Versus(m: Rc<Match>) -> Element {
         }
     };
     rsx! {
-        section { class: "versus",
+        section { class: if m.result.is_none() { "versus intro" } else { "versus" },
             if verdict == Some(true) {
                 div { class: "feathers", "aria-hidden": "true",
                     for i in 0..14 { i { key: "{i}", style: "left:{(i * 37 + 5) % 98}%;animation-delay:{(i * 53 % 17) as f32 / 10.0}s;--dx:{(i * 29 % 90) - 45}px;--r:{(i * 97 % 700) - 350}deg" } }
@@ -180,6 +188,7 @@ fn Versus(m: Rc<Match>) -> Element {
                     else { div { class: "sets", "{sets.0}" i { ":" } "{sets.1}" } }
                 }
                 {side(&t.b, Team::B)}
+                i { class: "flash", "aria-hidden": "true" }
             }
             if !games.is_empty() {
                 div { class: "setline", for (i, (a, b)) in games.iter().enumerate() { span { key: "{i}", small { "Ván {i + 1}" } "{a}-{b}" } } }
@@ -343,6 +352,7 @@ fn ScoreKeeper(m: Rc<Match>) -> Element {
         else if n.finished_games.len() > s.finished_games.len() { Some((t, "Điểm quyết định ván")) }
         else { None }
     });
+    let last = b.rallies.last().copied();
     let run = b.rallies.iter().rev().take_while(|w| Some(*w) == b.rallies.last()).count();
     let (ga, gb) = s.games_won();
     let mid = m.id.clone();
@@ -364,6 +374,7 @@ fn ScoreKeeper(m: Rc<Match>) -> Element {
     let mut p2 = point;
     rsx! {
         div { class: "keeper",
+            div { class: "k-main",
             div { class: "row spread",
                 b { class: "kt", if s.winner.is_some() { "Kết thúc" } else { "Ván {s.game_number()}" } }
                 div { class: "games", for (i, (a, b)) in s.finished_games.iter().enumerate() { span { key: "{i}", "{a}-{b}" } } }
@@ -372,15 +383,17 @@ fn ScoreKeeper(m: Rc<Match>) -> Element {
             div { class: "board",
                 button { class: "a", class: if s.server == Team::A && s.winner.is_none() { "serving" }, disabled: s.winner.is_some(), onclick: move |_| p1(Team::A),
                     span { class: "nm", {fmt::names(&st, &t.a)} }
-                    span { class: "pts", key: "a{s.score.0}", "{s.score.0}" }
+                    span { class: "pts", key: "a{s.score.0}", "{s.score.0}" if last == Some(Team::A) { Art { k: "shuttle", class: "burst" } i { class: "ring", "aria-hidden": "true" } } }
                     span { class: "small", if s.server == Team::A { "Giao cầu" } else { "Chạm +1" } }
                 }
                 button { class: "b", class: if s.server == Team::B && s.winner.is_none() { "serving" }, disabled: s.winner.is_some(), onclick: move |_| p2(Team::B),
                     span { class: "nm", {fmt::names(&st, &t.b)} }
-                    span { class: "pts", key: "b{s.score.1}", "{s.score.1}" }
+                    span { class: "pts", key: "b{s.score.1}", "{s.score.1}" if last == Some(Team::B) { Art { k: "shuttle", class: "burst" } i { class: "ring", "aria-hidden": "true" } } }
                     span { class: "small", if s.server == Team::B { "Giao cầu" } else { "Chạm +1" } }
                 }
             }
+            }
+            div { class: "k-side",
             if s.winner.is_none() {
                 div { class: "callout",
                     if s.change_ends { span { class: "hot", Ic { n: "swap" } "Đổi sân" } }
@@ -411,6 +424,7 @@ fn ScoreKeeper(m: Rc<Match>) -> Element {
                         }
                     }, "Lưu kết quả" }
                 }
+            }
             }
         }
     }
@@ -504,8 +518,8 @@ fn EloTable(m: Rc<Match>) -> Element {
                                 div { class: "nm", "{st.name(p)}" if up { span { class: "pill gold", "Lên hạng" } } }
                                 div { class: "muted small", "{fmt::tier(l.after, l.games_after)}" }
                             }
-                            TierBadge { ix, size: 40 }
-                            div { class: "elonum", b { class: "num", "{l.after}" } span { class: if l.delta >= 0 { "elo-up" } else { "elo-down" }, if l.delta >= 0 { "+{l.delta}" } else { "−{-l.delta}" } } }
+                            TierBadge { ix, size: 60 }
+                            div { class: "elonum", b { class: "num", "data-n": "{l.after}", "{l.after}" } span { class: if l.delta >= 0 { "elo-up" } else { "elo-down" }, if l.delta >= 0 { "+{l.delta}" } else { "−{-l.delta}" } } }
                         }
                     }
                 }

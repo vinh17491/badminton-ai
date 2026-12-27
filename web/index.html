@@ -12,10 +12,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<style>html{background:#077a4e}body{margin:0;color:#fff;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}#load{padding:40vh 20px;text-align:center}</style>
+<style>html{background:#077a4e}body{margin:0;color:#fff;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}#load{padding:34vh 20px 0;text-align:center}</style>
 </head>
 <body>
-<div id="main"><div id="load">Đang mở…</div></div>
+<div id="main"><div id="load"><img src="art/shuttle.webp" width="120" height="125" alt=""><br>Đang mở…</div></div>
 <script type="module">
   import init from "./app.js";
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -21,6 +21,9 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+/// Tắt chuyển động: theo lựa chọn trong Hồ sơ, chưa chọn thì theo cài đặt của máy.
+pub static STILL: GlobalSignal<bool> = Signal::global(|| false);
+
 /// Bản chạy trong trình duyệt (thêm vào màn hình chính, không cần cài).
 pub const WEB: bool = cfg!(target_arch = "wasm32");
 
@@ -121,7 +124,7 @@ fn main() {
             .with_window(
                 WindowBuilder::new()
                     .with_title("Badminton AI")
-                    .with_inner_size(LogicalSize::new(460.0, 900.0)),
+                    .with_inner_size(LogicalSize::new(1280.0, 860.0)),
             )
             .with_data_directory(backend::data_dir().join("webview"))
             .with_menu(None);
@@ -161,6 +164,12 @@ fn App() -> Element {
     });
     use_effect(|| {
         document::eval(include_str!("fx.js"));
+        spawn(async {
+            *STILL.write() = match backend::store().kv_get("fx_motion").ok().flatten().as_deref() {
+                Some(v) => v == "0",
+                None => document::eval("return matchMedia('(prefers-reduced-motion: reduce)').matches").await.is_ok_and(|v| v.as_bool() == Some(true)),
+            };
+        });
     });
     // Tự ẩn thông báo.
     use_effect(move || {
@@ -175,19 +184,24 @@ fn App() -> Element {
 
     rsx! {
         style { {game::CSS.as_str()} }
-        div { class: "app",
+        div { class: if STILL() { "app still" } else { "app" },
+            div { class: "beams", "aria-hidden": "true", i {} i {} i {} game::CourtArt {} }
             if !has_account() {
                 ui_social::Onboarding { done: has_account }
             } else {
-                div { class: "content", key: "{screen():?}",
-                    match screen() {
-                        Screen::Feed => rsx! { ui_feed::Feed {} },
-                        Screen::Friends => rsx! { ui_social::Friends {} },
-                        Screen::NewMatch => rsx! { ui_social::NewMatch {} },
-                        Screen::Ranking => rsx! { ui_social::Ranking {} },
-                        Screen::Profile => rsx! { ui_social::Profile {} },
-                        Screen::Player(p) => rsx! { ui_social::PlayerPage { p } },
-                        Screen::Match(id) => rsx! { ui_match::MatchPage { mid: id } },
+                TopBar {}
+                // Danh sách một phần tử, để khoá theo màn: đổi màn là dựng lại nên hiệu ứng vào chạy lại.
+                for s in [screen()] {
+                    div { key: "{s:?}", class: "content",
+                        match s {
+                            Screen::Feed => rsx! { ui_feed::Feed {} },
+                            Screen::Friends => rsx! { ui_social::Friends {} },
+                            Screen::NewMatch => rsx! { ui_social::NewMatch {} },
+                            Screen::Ranking => rsx! { ui_social::Ranking {} },
+                            Screen::Profile => rsx! { ui_social::Profile {} },
+                            Screen::Player(p) => rsx! { ui_social::PlayerPage { p } },
+                            Screen::Match(id) => rsx! { ui_match::MatchPage { mid: id } },
+                        }
                     }
                 }
                 TabBar {}
@@ -199,6 +213,45 @@ fn App() -> Element {
             if let Some(t) = toast() {
                 div { class: "toast", onclick: move |_| { let mut t = c.toast; t.set(None) }, "{t}" }
             }
+        }
+    }
+}
+
+/// Đầu trang: tên app, icon đồng bộ, và (màn rộng) thẻ của mình. Menu nằm chung hàng này khi màn rộng.
+#[component]
+fn TopBar() -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
+    let h = st.head(&me, scoring::Kind::Singles, &rating::Ruleset::v1());
+    rsx! {
+        header { class: "topbar",
+            button { class: "brand", onclick: move |_| c.go(Screen::Feed), card::Art { k: "shuttle" } span { "Badminton" b { "AI" } } }
+            span { class: "grow" }
+            SyncIcon {}
+            button { class: "mechip", onclick: move |_| c.go(Screen::Profile), game::Who { p: me, size: 38 } span { b { "{st.name(&me)}" } small { "{h.rating} ELO" } } }
+        }
+    }
+}
+
+/// Icon đồng bộ ở góc: xanh = xong, xoay = đang gửi/nối, gạch chéo = mất mạng. Bấm để xem chữ.
+#[component]
+fn SyncIcon() -> Element {
+    let c = ctx();
+    let _ = (c.tick)();
+    let me = backend::identity().map(|i| i.account().to_hex()).unwrap_or_default();
+    let peers = net::shared().peers.values().filter(|p| p.last_seen.elapsed().as_secs() < net::ALIVE_S && p.account != me).count();
+    let (cls, text) = cloud::label(peers);
+    let say = text.clone();
+    let icon = if cls == "off" { "cloudoff" } else { "sync" };
+    rsx! {
+        button { class: "syncbtn {cls}", title: "{text}", "aria-label": "Đồng bộ: {text}",
+            onclick: move |_| {
+                    net::kick();
+                    if cloud::status().on { c.say(say.clone()) } else { c.go(Screen::Friends) }
+            },
+            game::Ic { n: icon }
+            i {}
         }
     }
 }

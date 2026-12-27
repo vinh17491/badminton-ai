@@ -127,18 +127,18 @@ pub fn Cloud() -> Element {
     rsx! {}
 }
 
-/// Đèn và chữ trạng thái đồng bộ ở góc trên sảnh.
-pub fn label(lan: usize) -> (bool, String) {
+/// Trạng thái cho icon đồng bộ: (lớp CSS `ok`/`busy`/`off`, chữ hiện khi bấm).
+pub fn label(lan: usize) -> (&'static str, String) {
     let s = status();
     if s.on {
         return match (s.ready, s.waiting) {
             // Mới rớt vài giây (vừa mở lại app) thì chưa vội báo mất mạng.
-            (0, _) if backend::now_ms() / 1000 < s.lost_at + 8 => (false, "Đang nối".into()),
-            (0, 0) => (false, "Chờ mạng".into()),
-            (0, _) => (false, "Chờ mạng để gửi".into()),
-            (_, 0) => (true, "Đã đồng bộ".into()),
-            _ => (true, "Đang gửi".into()),
+            (0, _) if backend::now_ms() / 1000 < s.lost_at + 8 => ("busy", "Đang nối".into()),
+            (0, 0) => ("off", "Chờ mạng".into()),
+            (0, _) => ("off", "Chờ mạng để gửi".into()),
+            (_, 0) => ("ok", "Đã đồng bộ".into()),
+            _ => ("busy", "Đang gửi".into()),
         };
     }
-    if lan > 0 { (true, format!("Đang nối {lan} máy")) } else { (false, "Kết nối".into()) }
+    if lan > 0 { ("ok", format!("Đang nối {lan} máy")) } else { ("off", "Chưa nối máy nào".into()) }
 }

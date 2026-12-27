@@ -68,11 +68,37 @@ pub fn photo_css() -> String {
                 format!("data:image/webp;base64,{}", B64.encode(p.bytes))
             };
             // Nhà thi đấu còn là nền cả app.
-            let page = if p.key == "arena" { format!("body::before{{background-image:linear-gradient(#06452fb3,#077a4ed4 38vh,#077a4ef2 70vh),url({src})}}\n") } else { String::new() };
+            let page = if p.key == "arena" { format!("body::before{{background-image:linear-gradient(#053a2899,#06603db8 34vh,#078a50f0 78vh),url({src})}}\n") } else { String::new() };
             page + &format!(".ph-{}{{background-image:url({src});background-position:{}% {}%}}\n", p.key, p.focus.0, p.focus.1)
         })
         .collect::<String>()
 
+}
+
+/// Ảnh động 3D tự dựng (`tools/art`), lặp vô hạn. Một lớp CSS mỗi ảnh, như ảnh nền.
+#[cfg(not(target_arch = "wasm32"))]
+macro_rules! art {
+    ($($n:literal),*) => { [$(($n, include_bytes!(concat!("../assets/art/", $n, ".webp")) as &[u8])),*] };
+}
+#[cfg(not(target_arch = "wasm32"))]
+static ART: [(&str, &[u8]); 12] = art!("rally", "shuttle", "trophy", "tier0", "tier1", "tier2", "tier3", "tier4", "tier5", "tier6", "tier7", "tier8");
+#[cfg(target_arch = "wasm32")]
+static ART: [&str; 12] = ["rally", "shuttle", "trophy", "tier0", "tier1", "tier2", "tier3", "tier4", "tier5", "tier6", "tier7", "tier8"];
+
+pub fn art_css() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return ART.iter().map(|n| format!(".art-{n}{{background-image:url(art/{n}.webp)}}\n")).collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use base64::{Engine, engine::general_purpose::STANDARD as B64};
+        ART.iter().map(|(n, b)| format!(".art-{n}{{background-image:url(data:image/webp;base64,{})}}\n", B64.encode(b))).collect()
+    }
+}
+
+/// Ảnh động trang trí. Tắt chuyển động thì ẩn, nên chỗ dùng phải còn nghĩa khi không có nó.
+#[component]
+pub fn Art(k: &'static str, #[props(default)] class: &'static str) -> Element {
+    rsx! { i { class: "art art-{k} {class}", "aria-hidden": "true" } }
 }
 
 #[component]
@@ -274,6 +300,7 @@ pub fn PlayerHero(p: AccountId) -> Element {
         section { class: "hero {fr}", style: "--me:{ph.accent}",
             div { class: "hero-photo",
                 Bg { k: ph.key }
+                i { class: "sweep", "aria-hidden": "true" }
                 div { class: "hero-top",
                     span { class: "idol", Ic { n: "star" } "{ph.name}" }
                     div { class: "seg mini",
@@ -295,9 +322,9 @@ pub fn PlayerHero(p: AccountId) -> Element {
                 }
             }
             div { class: "hero-rank",
-                TierBadge { ix, size: 92 }
+                TierBadge { ix, size: 104 }
                 div { class: "grow",
-                    div { class: "row spread", span { class: "tiername", "{fmt::tier(elo, games)}" } span { class: "elo", "{elo}" small { "ELO" } } }
+                    div { class: "row spread", span { class: "tiername", "{fmt::tier(elo, games)}" } span { class: "elo", b { "data-n": "{elo}", "{elo}" } small { "ELO" } } }
                     div { class: "bar", div { style: "width:{pct}%" } }
                     div { class: "small muted", "{hint}" }
                 }
@@ -327,10 +354,40 @@ pub fn MiniCard(p: AccountId) -> Element {
     let me = backend::identity().map(|i| i.account()).unwrap_or(p);
     let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
     rsx! {
-        button { class: "minicard {fr}", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
+        button { class: "minicard tilt {fr}", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
             Bg { k: ph.key }
             span { class: "mc-elo", "{best.rating}" small { "{label}" } }
             span { class: "mc-name", "{st.name(&p)}" }
+        }
+    }
+}
+
+/// Thẻ lớn ở trang Bạn bè: ảnh, ELO hai nội dung, hạng, phong độ.
+#[component]
+pub fn PlayerCard(p: AccountId) -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let rules = rating::Ruleset::v1();
+    let (a, b) = (st.head(&p, Kind::Singles, &rules), st.head(&p, Kind::Doubles, &rules));
+    let (best, label) = if b.rating > a.rating { (b, "Đánh đôi") } else { (a, "Đánh đơn") };
+    let ph = photo(&backend::banner(&st, &p));
+    let me = backend::identity().map(|i| i.account()).unwrap_or(p);
+    let s = stats(&st, &me, &p, None);
+    let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
+    rsx! {
+        button { class: "pcard tilt {fr}", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
+            Bg { k: ph.key }
+            i { class: "glare", "aria-hidden": "true" }
+            span { class: "pc-top",
+                span { class: "pc-elo", b { "data-n": "{best.rating}", "{best.rating}" } small { "{label}" } }
+                TierBadge { ix: tier_ix(best.rating, best.games), size: 66 }
+            }
+            span { class: "pc-name", "{st.name(&p)}" }
+            span { class: "pc-foot",
+                if s.recent.is_empty() { span { "Chưa đánh trận nào" } }
+                else { Form { recent: s.recent.clone() } span { "Thắng {s.rate()}" } }
+            }
+            span { class: "pc-two", span { "Đơn" b { "{a.rating}" } } span { "Đôi" b { "{b.rating}" } } }
         }
     }
 }

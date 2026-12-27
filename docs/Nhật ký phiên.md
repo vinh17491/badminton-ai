@@ -9,6 +9,21 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-27 — Phiên 10 (giao diện máy tính + điện thoại, chuyển động)
+**Đã làm**
+- D25: bỏ khối "Tự đồng bộ đang bật", thay bằng icon ở góc phải trên; bấm vào thì gửi lại và báo tình trạng.
+- Máy tính: menu đầu trang, sảnh ba cột, bạn bè và chọn người dạng thẻ, xếp hạng hai cột, hồ sơ ba cột, bảng điểm lớn, màn đăng nhập chia đôi. Điện thoại giữ thanh dưới.
+- 12 ảnh động 3D tự dựng: sân có pha cầu, quả cầu, cúp, 9 huy hiệu hạng. Bảng LED chạy kết quả thật.
+- Hiệu ứng: số đếm lên, thẻ nghiêng theo chuột, hai đội lao vào màn đối đầu, cầu bay khi ghi điểm, bục trồi lên, đèn quét.
+- Máy chậm (giả lập CPU yếu 6 lần): cuộn sảnh từ khoảng 13 lên 43 hình/giây nhờ chế độ nhẹ tự bật.
+
+**Test:** 73 pass. Đánh thử trận đơn và đôi ở 320, 390, 1024, 1440 px; 5 máy khớp ELO qua trạm thật; mất mạng, sửa tỷ số, xoá trận đều khớp; không lỗi console, không tràn ngang. Bản Windows mở đúng giao diện mới.
+
+**Còn dở / chưa kiểm chứng**
+- Chưa xem trên iPhone hay Android thật.
+
+---
+
 ## 2026-12-27 — Phiên 9 (một máy lo hết trận, tự đồng bộ)
 **Đã làm**
 - D23: bỏ mời/tham gia/xác nhận, lưu là tính ELO, chủ trận sửa hoặc xoá trong 24 giờ, chặn người lạ ghi tên mình vào trận.

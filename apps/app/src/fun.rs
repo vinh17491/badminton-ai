@@ -124,6 +124,39 @@ pub fn DuelCard(p: AccountId) -> Element {
     }
 }
 
+// ───────────────────────── Bảng LED ─────────────────────────
+
+/// Tin ngắn chạy trên bảng LED, chỉ lấy từ trận đã có (không bịa).
+pub fn headlines(st: &State, me: &AccountId) -> Vec<String> {
+    let list = st.feed(me);
+    let rules = rating::Ruleset::v1();
+    let mut v: Vec<String> = list
+        .iter()
+        .filter(|m| matches!(m.phase, Phase::Settled | Phase::Confirmed))
+        .filter_map(|m| {
+            let (t, r) = (m.teams.as_ref()?, m.result.as_ref()?);
+            let (w, l) = if r.winner == Team::A { (&t.a, &t.b) } else { (&t.b, &t.a) };
+            let (x, y) = (r.games.iter().filter(|g| g.0 > g.1).count(), r.games.iter().filter(|g| g.1 > g.0).count());
+            Some(format!("{} thắng {} {}-{}", fmt::names(st, w), fmt::names(st, l), x.max(y), x.min(y)))
+        })
+        .take(5)
+        .collect();
+    let mut people = st.friends_of(me);
+    people.push(*me);
+    if let Some((n, p)) = people.iter().map(|p| (stats(st, me, p, None).streak, *p)).max().filter(|x| x.0 >= 2) {
+        v.push(format!("{} đang thắng {n} trận liền", st.name(&p)));
+    }
+    for (k, name) in [(Kind::Singles, "đánh đơn"), (Kind::Doubles, "đánh đôi")] {
+        if let Some((p, r, _)) = st.leaderboard(me, k, &rules).into_iter().find(|x| x.2 > 0) {
+            v.push(format!("{} dẫn đầu {name}, {r} ELO", st.name(&p)));
+        }
+    }
+    if v.is_empty() {
+        v = vec!["Sân đã sẵn sàng".into(), "Vào trận để mở màn".into(), "Mười trận đầu để nhận hạng".into()];
+    }
+    v
+}
+
 // ───────────────────────── Nhiệm vụ tuần ─────────────────────────
 
 #[derive(Debug, Clone, PartialEq)]
@@ -309,9 +342,9 @@ pub fn say(text: &str) {
     }
 }
 
-/// Hai nút bật tắt trên bảng điểm.
+/// Nút bật tắt âm thanh, đọc điểm (và chuyển động, ở Hồ sơ).
 #[component]
-pub fn SoundToggles() -> Element {
+pub fn SoundToggles(#[props(default)] motion: bool) -> Element {
     let c = ctx();
     let mut snd = use_signal(sound_on);
     let mut voc = use_signal(voice_on);
@@ -333,6 +366,13 @@ pub fn SoundToggles() -> Element {
                     c.say("Máy này chưa có giọng đọc tiếng Việt");
                 }
             }, Ic { n: "voice" } "Đọc điểm" }
+            if motion {
+                button { class: if !crate::STILL() { "picked" }, "aria-pressed": !crate::STILL(), onclick: move |_| {
+                    let still = !crate::STILL();
+                    *crate::STILL.write() = still;
+                    set("fx_motion", !still);
+                }, Ic { n: "motion" } "Chuyển động" }
+            }
         }
     }
 }
@@ -508,6 +548,14 @@ mod tests {
             result_rev: 1, finished_ms: 0, disputes: Default::default(), video: None, analysis: None, photos: vec![],
             note: String::new(), reactions: Default::default(), comments: vec![], elo: Default::default(), phase: Phase::Settled,
         }
+    }
+
+    /// Bảng LED chỉ chạy tin có thật: chưa có trận thì chỉ có lời chào, không bịa kết quả hay người dẫn đầu.
+    #[test]
+    fn headlines_never_invent_results() {
+        let v = headlines(&State::default(), &id(1));
+        assert!(!v.is_empty());
+        assert!(v.iter().all(|s| !s.contains("thắng") && !s.contains("ELO") && !s.contains("dẫn đầu")));
     }
 
     #[test]

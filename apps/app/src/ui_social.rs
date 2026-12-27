@@ -1,6 +1,7 @@
 //! Tài khoản, bạn bè, tạo trận, xếp hạng, hồ sơ — LOCAL_FIRST mục 10.
 
-use crate::card::{BannerPicker, Bg, Credits, HANDS, PlayerHero, SELF_AXES, STYLES, SkillCard};
+use crate::card::{Art, BannerPicker, Bg, Credits, HANDS, PlayerCard, PlayerHero, SELF_AXES, STYLES, SkillCard};
+use crate::ui_feed::Led;
 use crate::fun::{DuelCard, SeasonBoard, share_player};
 use crate::game::{self, AVATARS, EloChart, Emblem, Ic, PlayerRow, TierBadge, Who};
 use crate::{Screen, WEB, backend, ctx, fmt, net, ui_connect};
@@ -39,12 +40,14 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
     }
 
     rsx! {
-        div { class: "content",
+        div { class: "content gate",
             section { class: "splash",
                 Bg { k: "smash" }
+                Art { k: "rally" }
                 h1 { "Badminton " b { "AI" } }
                 p { "Lập kèo. Bấm điểm. Leo hạng." }
             }
+            div { class: "gateform",
             p { class: "muted small", "Ghi trận, leo hạng ELO cùng bạn bè. Dữ liệu nằm trên máy bạn, tài khoản nhóm tự đồng bộ khi có mạng." }
             ui_connect::InstallHint {}
             div { class: "card signin",
@@ -100,6 +103,7 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
                 if login() { "Vào app" } else if restore() { "Khôi phục tài khoản" } else { "Tạo tài khoản" }
             }
             }
+            }
         }
     }
 }
@@ -112,22 +116,9 @@ pub fn Friends() -> Element {
     let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
     let incoming = st.incoming_requests(&me);
     let friends = st.friends_of(&me);
-    let (nearby, err) = {
-        let s = net::shared();
-        let mut seen = std::collections::BTreeMap::new();
-        for p in s.peers.values() {
-            if p.last_seen.elapsed().as_secs() < net::ALIVE_S && p.account != me.to_hex() {
-                seen.insert(p.account.clone(), p.name.clone());
-            }
-        }
-        (seen.into_iter().collect::<Vec<_>>(), s.error.clone())
-    };
     let cloud = crate::cloud::status();
-    let online: Vec<String> = nearby.iter().map(|x| x.0.clone()).collect();
-    let rules = rating::Ruleset::v1();
     rsx! {
-        h1 { "Bạn bè" }
-        p { class: "muted small", "Tên của bạn: " b { "{st.display(&me)}" } }
+        div { class: "pagehead", h1 { "Bạn bè" } p { "Tên của bạn: " b { "{st.display(&me)}" } } }
         if !incoming.is_empty() {
             h2 { "Lời mời kết bạn" }
             div { class: "card list",
@@ -141,17 +132,32 @@ pub fn Friends() -> Element {
                 }
             }
         }
-        if cloud.on {
-            div { class: "card list", div { class: "item",
-                i { class: if cloud.ready > 0 { "led on" } else { "led" } }
-                div { class: "grow",
-                    b { if cloud.ready > 0 { "Tự đồng bộ đang bật" } else { "Đang chờ mạng" } }
-                    div { class: "muted small", if cloud.waiting > 0 { "Còn dữ liệu chờ gửi. Hãy để app mở thêm vài giây." } else { "Mở app khi có mạng là dữ liệu tự gửi và tự về, không cần quét mã." } }
-                }
-            } }
+        if !cloud.on { Nearby {} }
+        if friends.is_empty() {
+            div { class: "card empty", Art { k: "shuttle" } b { "Chưa có bạn bè" } p { class: "muted small", "Lần đầu kết bạn cần ở gần nhau, cùng WiFi." } }
         }
-        details { class: "nearby", open: !cloud.on,
-        summary { if cloud.on { "Nối thẳng hai máy (dự phòng, người ngoài nhóm)" } else { "Kết nối" } }
+        div { class: "pgrid", for f in friends { PlayerCard { key: "{f}", p: f } } }
+    }
+}
+
+/// Nối thẳng hai máy trong WiFi hoặc bằng mã QR (người ngoài nhóm, hoặc để chuyển ảnh).
+#[component]
+fn Nearby() -> Element {
+    let c = ctx();
+    let st = (c.st)();
+    let _ = (c.tick)();
+    let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
+    let (nearby, err) = {
+        let s = net::shared();
+        let mut seen = std::collections::BTreeMap::new();
+        for p in s.peers.values() {
+            if p.last_seen.elapsed().as_secs() < net::ALIVE_S && p.account != me.to_hex() {
+                seen.insert(p.account.clone(), p.name.clone());
+            }
+        }
+        (seen.into_iter().collect::<Vec<_>>(), s.error.clone())
+    };
+    rsx! {
         if WEB { ui_connect::Connect {} }
         h2 { if WEB { "Đang kết nối" } else { "Quanh đây (cùng WiFi)" } }
         div { class: "card list",
@@ -179,23 +185,6 @@ pub fn Friends() -> Element {
             }
         }
         if !WEB { ui_connect::Connect {} }
-        }
-        h2 { "Danh sách bạn ({friends.len()})" }
-        div { class: "card list",
-            if friends.is_empty() { p { class: "muted small", "Chưa có bạn bè. Lần đầu kết bạn cần ở gần nhau, cùng WiFi." } }
-            for f in friends {
-                {
-                    let h = st.head(&f, Kind::Singles, &rules);
-                    let hd = st.head(&f, Kind::Doubles, &rules);
-                    let on = online.contains(&f.to_hex());
-                    rsx! {
-                        PlayerRow { key: "{f}", p: f, sub: rsx! { i { class: if on { "led on" } else { "led" } } "Đơn {h.rating} · Đôi {hd.rating}" },
-                            TierBadge { ix: game::tier_ix(h.rating, h.games), size: 38 }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -212,8 +201,9 @@ pub fn PlayerPage(p: AccountId) -> Element {
     let friends = st.are_friends(&me, &p);
     rsx! {
         button { class: "back", onclick: move |_| c.go(Screen::Friends), Ic { n: "back" } "Bạn bè" }
-        div { class: "cols",
-            div { PlayerHero { p } DuelCard { p } SkillCard { p } }
+        div { class: "cols three",
+            div { PlayerHero { p } }
+            div { DuelCard { p } SkillCard { p } }
             div { Career { p } }
         }
         p { class: "muted small", "Số liệu tính từ các trận đã đồng bộ về máy bạn." }
@@ -303,11 +293,15 @@ pub fn NewMatch() -> Element {
     seats.extend(picked().into_iter().map(Some));
     seats.resize(slots, None);
     rsx! {
-        h1 { "Chọn chế độ" }
+        Art { k: "shuttle", class: "whoosh" }
+        div { class: "pagehead", h1 { "Chọn chế độ" } }
+        div { class: "setup",
+        div {
         div { class: "modes",
             for (k, title, sub, icon) in [(Kind::Singles, "Đánh đơn", "1 đấu 1", "user"), (Kind::Doubles, "Đánh đôi", "2 đấu 2", "friends")] {
                 button { key: "{title}", class: if kind() == k { "mode on" } else { "mode" }, onclick: move |_| { kind.set(k); picked.set(vec![]) },
                     Bg { k: if k == Kind::Singles { "smash" } else { "arena" } }
+                    if kind() == k { Art { k: "rally" } }
                     Ic { n: icon }
                     b { "{title}" }
                     span { "{sub}" }
@@ -333,6 +327,8 @@ pub fn NewMatch() -> Element {
                 else { "Quay cả trận rồi nhập tỷ số. Video nằm trong máy, chỉ phân tích khi bạn bấm." }
             }
         }
+        }
+        div {
         h2 { "Đội hình ({seats.iter().flatten().count()}/{slots})" }
         div { class: "seats", style: "--n:{slots}",
             for (i, s) in seats.into_iter().enumerate() {
@@ -351,28 +347,27 @@ pub fn NewMatch() -> Element {
         }
         p { class: "muted small", "Chỉ cần máy này. Người khác không phải mở app hay bấm đồng ý." }
         h2 { "Chọn người chơi" }
-        div { class: "card list",
-            if friends.is_empty() {
-                p { class: "muted small", "Bạn chưa có bạn bè. Chỉ chọn được người trong danh sách bạn bè (kết bạn ở tab Bạn bè)." }
-            }
+        if friends.is_empty() {
+            p { class: "muted small", "Bạn chưa có bạn bè. Chỉ chọn được người trong danh sách bạn bè (kết bạn ở tab Bạn bè)." }
+        }
+        div { class: "picks",
             for f in friends {
                 {
                     let on = picked().contains(&f);
                     let h = st.head(&f, kind(), &rules);
                     rsx! {
-                        div { class: "item", key: "{f}",
-                            Who { p: f, size: 42 }
-                            div { class: "grow", div { class: "nm", "{st.name(&f)}" } div { class: "muted small", "{h.rating} · {fmt::tier(h.rating, h.games)}" } }
-                            button {
-                                class: if on { "picked" } else { "" },
-                                disabled: !on && picked().len() >= need,
-                                onclick: move |_| {
-                                    let mut v = picked();
-                                    if let Some(i) = v.iter().position(|x| *x == f) { v.remove(i); } else { v.push(f); }
-                                    picked.set(v);
-                                },
-                                if on { Ic { n: "check" } "Đã chọn" } else { "Chọn" }
-                            }
+                        button { key: "{f}", class: if on { "pick on" } else { "pick" }, "aria-pressed": on,
+                            disabled: !on && picked().len() >= need,
+                            onclick: move |_| {
+                                let mut v = picked();
+                                if let Some(i) = v.iter().position(|x| *x == f) { v.remove(i); } else { v.push(f); }
+                                picked.set(v);
+                                crate::fun::play("hit");
+                            },
+                            Bg { k: backend::banner(&st, &f) }
+                            if on { span { class: "pk-on", Ic { n: "check" } } }
+                            b { "{st.name(&f)}" }
+                            small { "{h.rating}" }
                         }
                     }
                 }
@@ -399,6 +394,8 @@ pub fn NewMatch() -> Element {
             },
             if ok { "Xếp đội" } else { "Chọn thêm {need - picked().len()} người" }
         }
+        }
+        }
     }
 }
 
@@ -415,20 +412,23 @@ pub fn Ranking() -> Element {
     let mine = st.head(&me, kind(), &rules);
     let my_ix = game::tier_ix(mine.rating, mine.games);
     rsx! {
-        h1 { "Bảng xếp hạng" }
+        Led {}
+        div { class: "pagehead", h1 { "Bảng xếp hạng" }
         div { class: "seg",
             button { class: if kind() == Kind::Singles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Singles), "Đánh đơn" }
             button { class: if kind() == Kind::Doubles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Doubles), "Đánh đôi" }
-        }
+        } }
+        div { class: "standings",
+        div {
         if !podium.is_empty() {
             div { class: "podium",
                 for (n, (p, r, g)) in podium {
                     button { key: "{p}", class: "step s{n}", onclick: move |_| c.go(Screen::Player(p)),
                         Bg { k: backend::banner(&st, &p) }
-                        if n == 1 { Ic { n: "crown" } }
+                        if n == 1 { Art { k: "trophy" } Ic { n: "crown" } }
                         Who { p, size: if n == 1 { 54 } else { 42 }, frame: "white" }
                         b { "{st.name(&p)}" }
-                        span { class: "plinth", i { "{n}" } span { class: "num", "{r}" } span { class: "small", "{fmt::tier(r, g)}" } }
+                        span { class: "plinth", i { "{n}" } span { class: "num", "data-n": "{r}", "{r}" } span { class: "small", "{fmt::tier(r, g)}" } }
                     }
                 }
             }
@@ -441,12 +441,14 @@ pub fn Ranking() -> Element {
                 }
             }
         }
-        SeasonBoard { kind: kind() }
+        }
+        div { SeasonBoard { kind: kind() } }
+        }
         h2 { "Các bậc hạng" }
         div { class: "tiers",
             for (i, t) in game::TIERS.iter().enumerate() {
                 div { key: "{i}", class: if my_ix == Some(i) { "tier on" } else { "tier" },
-                    TierBadge { ix: Some(i), size: 58 }
+                    TierBadge { ix: Some(i), size: 96 }
                     b { "{t.name}" }
                     span { class: "muted num", if i == 0 { "dưới {rules.tiers[1].min_rating}" } else { "{rules.tiers[i].min_rating}" } }
                 }
@@ -476,13 +478,14 @@ pub fn Profile() -> Element {
         let s = net::shared();
         (s.port, s.log.iter().take(8).cloned().collect::<Vec<_>>(), s.peers.values().filter(|p| p.last_seen.elapsed().as_secs() < net::ALIVE_S).count())
     };
+    let cloud_txt = crate::cloud::label(peers).1;
     let devices: Vec<(String, bool)> = st
         .accounts
         .get(&me)
         .map(|a| a.devices.iter().map(|(d, i)| (format!("{} ({})", i.label, &d.to_hex()[..6]), i.revoked_at.is_some())).collect())
         .unwrap_or_default();
     rsx! {
-        div { class: "cols",
+        div { class: "cols three",
         div {
         PlayerHero { p: me }
         button { class: "primary big", onclick: move |_| share_player(c, me), Ic { n: "share" } "Khoe thẻ của bạn" }
@@ -490,7 +493,10 @@ pub fn Profile() -> Element {
         }
         div {
         Career { p: me }
+        }
+        div {
         h2 { "Cài đặt" }
+        div { class: "card", crate::fun::SoundToggles { motion: true } }
         details { class: "card",
             summary { Ic { n: "edit" } "Trang trí thẻ" }
             label { "Ảnh nền" }
@@ -544,10 +550,14 @@ pub fn Profile() -> Element {
         }
         details { class: "card small",
             summary { Ic { n: "sync" } "Đồng bộ" }
+            p { class: "muted", "{cloud_txt}" }
             for l in crate::cloud::lines() { div { key: "{l}", class: "muted", "{l}" } }
             p { if WEB { "Đang nối thẳng với {peers} máy" } else { "Đang mở cổng {port} · thấy {peers} máy quanh đây" } }
             for (i, l) in log.into_iter().enumerate() { div { key: "{i}", class: "muted", "{l}" } }
             if !WEB { button { onclick: move |_| { net::kick(); c.say("Đang đồng bộ…") }, "Đồng bộ ngay" } }
+        }
+        if crate::cloud::status().on {
+            details { class: "card", summary { Ic { n: "link" } "Nối thẳng hai máy" } p { class: "muted small", "Dùng để chuyển ảnh, hoặc đồng bộ với người ngoài nhóm." } Nearby {} }
         }
         details { class: "card",
             summary { Ic { n: "lock" } "Mã khôi phục" }

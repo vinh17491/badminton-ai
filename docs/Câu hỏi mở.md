@@ -25,6 +25,8 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] Khoá ký Android cố định: lưu trong GitHub Secrets (chủ dự án cần tự đặt hoặc cho phép) để cài bản mới không phải gỡ bản cũ.
 
 - [ ] **Mật khẩu nhóm rất dễ đoán** mà gói tài khoản nằm trong repo công khai: ai đoán ra thì đọc và ghi được dữ liệu đồng bộ của nhóm. Nên đổi trước khi chơi thật (đổi = tài khoản mới, ELO về đầu).
+- [ ] **Giao diện D25 trên điện thoại thật:** có mượt không, có nóng máy hay tốn pin không, chế độ nhẹ có tự bật đúng lúc không. Ảnh động thêm khoảng 2,8 MB cho lần tải đầu của bản web.
+- [ ] **Trạm chuyển tin chặn tạm:** khi thử nhiều máy liên tục từ một mạng, `relay.damus.io` chặn vì gửi quá nhanh; các trạm còn lại vẫn chạy. Cần xem nhóm 9 người chung một WiFi có gặp không.
 - [ ] **Tự đồng bộ trên điện thoại thật (D24):** nối lại sau khi khoá màn hình, dùng 4G, nhà mạng có chặn trạm nào không. Trạm công cộng có thể đổi luật hoặc đóng: theo dõi mục Đồng bộ trong Hồ sơ.
 - [ ] **Gói sống động trên máy thật (D22):** iPhone có mở bảng chia sẻ sang Zalo không, có giọng đọc tiếng Việt không, có kêu khi gạt im lặng không (iOS thường tắt tiếng web); rung không chạy trên Safari. Bản cài (WebView) có thể không có bảng chia sẻ → lưu ảnh hoặc nhấn giữ ảnh.
 
