@@ -9,6 +9,25 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-28 — Phiên 11 (nâng cấp toàn bộ bản web, tạm dừng Android và iPhone)
+**Đã làm**
+- D26: dồn sức cho web. CI chỉ build Android và iPhone khi bấm chạy tay.
+- Trận đấu: phòng chờ mới, bảng điểm trọn một màn ở mọi cỡ kể cả điện thoại nằm ngang, phím tắt, đổi bên, chuỗi điểm từng ván, khoảnh khắc trận đấu.
+- Sảnh, bạn bè, lập trận, xếp hạng, hồ sơ: thêm bảng gặp từng người, cặp ăn ý, kèo cân nhất, cách hạng trên bao nhiêu điểm, kệ khung thẻ.
+- Khung app: hiện hình trước rồi mới tải ảnh; tự lên bản mới khi an toàn, không đổi giữa lúc bấm điểm hay đang gõ; đi được bằng bàn phím.
+- Đồng bộ: chỉ một máy gửi thay vì cả nhóm, bị trạm cấm thì nghỉ dài dần, đồng hồ sai vẫn gửi được, máy hết chỗ thì giữ lại thử tiếp, người lạ cùng WiFi không bịa được trận giữa hai người bạn của mình.
+- Phân tích video (bản laptop): chạy tiếp từ mốc khi tắt giữa chừng, sửa lỗi video dọc và lẫn người ngoài sân.
+- Máy ảo Android sập ở sảnh: do gradient từ ba đoạn màu. Có quy tắc ở đầu `style.css` và test chặn.
+
+**Test:** 130 pass, 4 bỏ qua (cần file mật khẩu hoặc đo tay). Trên trình duyệt, nhóm giả và trạm giả: 320, 390, 844 nằm ngang, 1440 px; trận đơn và đôi; 5 máy đồng bộ; mất mạng, sửa, xoá trận; lên bản mới từ bản cũ 20/20; không lỗi console, không tràn ngang.
+
+**Còn dở / chưa kiểm chứng**
+- Điện thoại thật; trạm thật với bản đồng bộ mới.
+- Phân tích video gộp vào nhưng phiên này chưa chạy lại với video thật; bản Windows chưa mở xem lại.
+- Bản sửa sập máy ảo chưa chạy lại trên bản đã gộp (Android tạm dừng).
+
+---
+
 ## 2026-12-27 — Phiên 10 (giao diện máy tính + điện thoại, chuyển động)
 **Đã làm**
 - D25: bỏ khối "Tự đồng bộ đang bật", thay bằng icon ở góc phải trên; bấm vào thì gửi lại và báo tình trạng.

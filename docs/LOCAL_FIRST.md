@@ -260,7 +260,7 @@ Vì app điện thoại giờ chứa model để phân tích trên máy:
 - **Khoá kênh** 32 byte nằm trong gói tài khoản đã mã hoá (`group.json`), giữ nguyên khi mở rộng gói. Từ đó suy ra khoá mã hoá (ChaCha20-Poly1305) và khoá ký (BIP340) chung của nhóm.
 - Trạm thấy: địa chỉ IP, giờ gửi, cỡ khối. Trạm không thấy: tên, tỷ số, ai chơi với ai.
 - Gói tin là loại 30078, tối đa khoảng 50 KB, gồm nhiều sự kiện đã ký. Máy nhận vẫn kiểm chữ ký từng sự kiện như khi nối thẳng.
-- Mỗi máy nhớ trạm nào đã giữ sự kiện nào; 3 ngày đọc lại toàn bộ một lần để phát hiện trạm đã xoá gì rồi gửi bù. Sự kiện của người khác chờ 15–60 giây mới gửi hộ, để cả nhóm không cùng gửi trùng.
+- Mỗi máy nhớ trạm nào đã giữ sự kiện nào; 3 ngày đọc lại toàn bộ một lần để phát hiện trạm đã xoá gì rồi gửi bù. Sự kiện của người khác chờ 15–60 giây mới gửi hộ, để cả nhóm không cùng gửi trùng. Mỗi trạm tối đa 6 gói mỗi phút; kết quả trận gửi ngay, việc khác gom vài giây; trạm cấm thì nghỉ 10 phút rồi dài dần.
 - **Không gửi:** ảnh, video, và việc riêng với người ngoài nhóm.
 - **Giới hạn:** ai mở được gói (tức đoán ra mật khẩu nhóm) thì đọc và ghi được kênh này. Mật khẩu yếu = kênh yếu. Huỷ kết bạn trong nhóm chỉ ẩn dữ liệu trên giao diện, không thu hồi được khoá kênh.
 - Tài khoản ngoài nhóm chưa có tự đồng bộ, dùng nối thẳng (WiFi/QR).

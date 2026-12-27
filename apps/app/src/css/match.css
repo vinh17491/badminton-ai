@@ -38,7 +38,7 @@
 .keeper .board.flip .a { order: 2; margin: 0 0 0 -8px; clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%); } .keeper .board.flip .b { order: 1; margin: 0 -8px 0 0; clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
 .kbg { display: none; } .keeper .board button:active { filter: brightness(1.18); } .keeper .board button:disabled { color: #fff; }
 .board .nm { min-height: 2.3em; display: flex; flex-direction: column; justify-content: center; line-height: 1.12; } .board .nm span { display: block; }
-.keeper .board .pts { animation: none; line-height: .86; font-size: min(48vw, 34vh); font-size: min(48vw, 34dvh); } .keeper .board .pop { animation: pop .32s cubic-bezier(.2,.9,.3,1.5); }
+.keeper .board .nm { z-index: 1; position: relative; } .keeper .board .pts { animation: none; line-height: .86; font-size: min(48vw, 34vh); font-size: min(48vw, 34dvh); } .keeper .board .pop { animation: pop .32s cubic-bezier(.2,.9,.3,1.5); }
 .keeper .board .small { padding: 5px 12px; border-radius: 5px; background: #00000038; font: 600 16px/1.2 var(--disp); } .keeper .board .serving .small { background: var(--gold); }
 .keeper .board .chance::before { content: ""; position: absolute; inset: 0; z-index: -1; border: solid var(--gold); border-width: 12px 0; animation: blink 1s ease-in-out infinite alternate; } @keyframes blink { from { opacity: .35 } }
 .k-bar { grid-area: bar; display: flex; gap: 8px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); } .k-bar button { min-height: 58px; } .k-undo { flex: 1; background: var(--ink); color: #fff; font-size: 20px; font-weight: 800; } .k-bar .ic { width: 25px; height: 25px; } .k-flip.hot { background: var(--gold); } .k-keys { display: none; }

@@ -63,12 +63,13 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | G5 | Thẻ khoe, âm thanh, lên hạng, kình địch, nhiệm vụ tuần, mùa tháng (D22) | ✅ Chạy thật trên trình duyệt máy tính · chưa nghe/gửi thử trên điện thoại thật |
 | G6 | Một máy lo hết trận (D23), tự đồng bộ qua Internet (D24) | ✅ Chạy thật 5 máy trên trình duyệt + bản Windows qua trạm thật · chưa thử điện thoại thật |
 | G7 | Bố cục máy tính + điện thoại, ảnh động 3D, bảng LED, icon đồng bộ (D25) | ✅ Chạy thật trên trình duyệt (320 đến 1440 px) và bản Windows · chưa xem trên điện thoại thật |
+| G8 | Nâng cấp toàn bộ bản web, đồng bộ chắc hơn, tự lên bản mới (phiên 11) | ✅ Chạy thật trên trình duyệt với trạm giả · chưa thử điện thoại thật |
 | H | Nối bản web với bản cài (để laptop phân tích video của trận tạo trên web) | Chưa |
 | Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 
 ## 4. Trạng thái code (2026-12-22)
 
-**Xong:** 10 crate + app, 73 test pass + 2 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
+**Xong:** 10 crate + app, 130 test pass + 4 test đăng nhập cần file mật khẩu (kiểm thử toàn bộ phiên 3: xem [[Nhật ký phiên]]). Chạy thử thật trên Windows: hai bản app (hai tài khoản) tự thấy nhau qua mạng nội bộ, kết bạn, tạo trận đơn xếp hạng, bấm điểm 21-1 21-0 (đúng luật giao cầu, đổi sân, hoàn tác), cả hai xác nhận → ELO 1200→1220 / 1200→1180, bình luận và lượt thích đồng bộ.
 
 **Hạn chế đã biết:**
 - Chưa test video iPhone thật; chưa đo sai số vị trí (mục tiêu < 30cm); đánh đôi chưa test video thật.

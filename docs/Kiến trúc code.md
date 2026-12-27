@@ -1,6 +1,6 @@
 ---
 tags: [code]
-cập_nhật: 2026-12-22
+cập_nhật: 2026-12-28
 ---
 # Kiến trúc code
 
@@ -27,6 +27,10 @@ Dữ liệu app: `%LOCALAPPDATA%\\badminton-ai` (đổi bằng biến `BADMINTON
 Giao diện app: `game.rs` (icon, huy hiệu, hạng, sân, thống kê, biểu đồ), `card.rs` (ảnh nền, vòng chỉ số, thẻ người chơi), `fun.rs` (kình địch, nhiệm vụ tuần, mùa tháng, lên hạng, thẻ khoe), `cloud.rs` + `relay.js` (tự đồng bộ qua trạm, luật ở `crates/sync/src/relay.rs`), `fx.js` (âm thanh, rung, đọc điểm, vẽ thẻ khoe), `style.css` (toàn bộ màu và khối), `assets/` (font, `photos/` kèm `CREDITS.md`). Web tải ảnh dạng file riêng, bản cài nhúng thẳng.
 
 Giao diện D25: `main.rs` có `TopBar`, `SyncIcon`, `TabBar`; `Led` ở `ui_feed.rs`; ảnh động là component `Art` ở `card.rs`, file ở `apps/app/assets/art/`, cách dựng ở `tools/art/README.md`. Bố cục máy tính nằm cuối `style.css` (mốc 1000 và 1280 px). Hai lớp giảm hiệu ứng: `.still` (người dùng tắt) và `.lite` (`fx.js` tự đo khung hình, dưới 26 hình/giây hai lần thì bật, nhớ 3 ngày).
+
+CSS tách ba file: `style.css` (chung, bố cục máy tính ở cuối), `css/match.css` (trận đấu), `css/social.css` (sảnh, bạn bè, hồ sơ). Mỗi gradient tối đa hai đoạn màu, có test chặn. Mở app và lên bản mới: `web/index.html`, `web/sw.js`.
+
+Phân tích video dài: `apps/cli/src/scan.rs` nhận diện từng đoạn, `checkpoint.rs` ghi mốc để chạy tiếp, `tracks.rs` nối người giữa các khung.
 
 ## Lệnh
 
