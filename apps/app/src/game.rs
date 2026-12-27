@@ -26,6 +26,8 @@ pub static CSS: LazyLock<String> = LazyLock::new(|| {
     s += &face(800, include_bytes!("../assets/saira-vietnamese-800.woff2"), VI);
     s += &face(800, include_bytes!("../assets/saira-latin-800.woff2"), LATIN);
     s += include_str!("style.css");
+    s += include_str!("css/match.css");
+    s += include_str!("css/social.css");
     s + &crate::card::photo_css() + &crate::card::art_css()
 });
 
