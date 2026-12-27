@@ -4,6 +4,7 @@
 # - ios:     IPA CHƯA KÝ → tự ký & cài bằng Sideloadly/AltStore với Apple ID của bạn
 # - windows: app desktop + công cụ phân tích (zip)
 # - web:     bản chạy trong trình duyệt → GitHub Pages (iPhone/Android không cần cài, không cần dây)
+# Android và iPhone đang TẠM DỪNG (D26): chỉ build khi bấm chạy tay (Run workflow), push thường chỉ làm test, web, windows.
 # Bản build mới nhất được đăng ở Release "latest-build".
 name: build
 
@@ -30,6 +31,7 @@ jobs:
         run: cargo test --workspace --exclude badminton-app --exclude badminton-cli --exclude vision
 
   android:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +79,7 @@ jobs:
           path: BadmintonAI.apk
 
   ios:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -141,6 +144,7 @@ jobs:
 
   # Chạy thử trên máy ảo: cài, mở app, chụp màn hình + log (không chặn việc đăng bản build).
   android-smoke:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -194,6 +198,7 @@ jobs:
           path: smoke-out/
 
   ios-smoke:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
