@@ -146,7 +146,7 @@ impl Match {
     /// Chủ trận còn sửa kết quả / huỷ trận được không: chưa có kết quả, đang bị báo sai, hoặc
     /// trong 24 giờ sau khi lưu. Sau đó tỷ số khoá.
     pub fn can_fix(&self, at_ms: u64) -> bool {
-        self.result.is_none() || !self.disputes.is_empty() || at_ms <= self.finished_ms + FIX_MS
+        self.result.is_none() || !self.disputes.is_empty() || at_ms <= self.finished_ms.saturating_add(FIX_MS)
     }
     pub fn has_video(&self) -> bool {
         self.video.is_some()
@@ -222,9 +222,9 @@ fn phase_of(e: &Event) -> u8 {
 /// cho phiên bản r) — không phụ thuộc đồng hồ các máy có lệch nhau.
 fn sub_order(e: &Event) -> u32 {
     match e.body() {
-        Body::ResultRevised { rev, .. } => rev * 2,
+        Body::ResultRevised { rev, .. } => rev.saturating_mul(2),
         Body::ResultConfirmed { result_rev, .. } | Body::ResultDisputed { result_rev, .. } => {
-            result_rev * 2 + 1
+            result_rev.saturating_mul(2).saturating_add(1)
         }
         _ => 0,
     }
@@ -233,41 +233,60 @@ fn sub_order(e: &Event) -> u32 {
 impl State {
     /// Tính trạng thái từ tập sự kiện bất kỳ thứ tự. Sự kiện sai chữ ký/không có quyền bị bỏ.
     pub fn build<'a>(events: impl IntoIterator<Item = &'a Event>) -> State {
-        let mut evs: Vec<&Event> = events.into_iter().collect();
-        evs.sort_by(|a, b| {
-            (phase_of(a), sub_order(a), a.data.time_ms, &a.id).cmp(&(
-                phase_of(b),
-                sub_order(b),
-                b.data.time_ms,
-                &b.id,
-            ))
-        });
-        evs.dedup_by(|a, b| a.id == b.id);
+        let mut bad = 0;
+        let good: Vec<&Event> = events.into_iter().filter(|e| e.verify() || { bad += 1; false }).collect();
+        let mut s = Self::build_stored(good);
+        s.rejected += bad;
+        s
+    }
+
+    /// Như `build` nhưng không kiểm lại chữ ký: chỉ dùng cho sự kiện lấy từ kho của máy này, vì kho chỉ
+    /// nhận sự kiện đã kiểm (`Store::insert`). Lịch sử dài thì nhanh hơn nhiều lần.
+    pub fn build_stored<'a>(events: impl IntoIterator<Item = &'a Event>) -> State {
+        let mut evs: Vec<(u8, u32, &Event)> = events.into_iter().map(|e| (phase_of(e), sub_order(e), e)).collect();
+        evs.sort_unstable_by(|(pa, sa, a), (pb, sb, b)| (pa, sa, a.data.time_ms, &a.id).cmp(&(pb, sb, b.data.time_ms, &b.id)));
+        evs.dedup_by(|a, b| a.2.id == b.2.id);
         let mut s = State::default();
         // Pha 0 cần làm 2 lượt: DeviceAdded (ký bằng khoá gốc) trước, rồi mọi thứ khác.
-        for e in &evs {
-            if !e.verify() {
-                s.rejected += 1;
-                continue;
-            }
-            if phase_of(e) == 0 && e.data.signer == e.data.author {
+        let by_root = |p: u8, e: &Event| p == 0 && e.data.signer == e.data.author;
+        for &(p, _, e) in &evs {
+            if by_root(p, e) {
                 s.apply_account(e);
             }
         }
-        for e in &evs {
-            if !e.verify() || (phase_of(e) == 0 && e.data.signer == e.data.author) {
+        let mut late: Vec<&Event> = Vec::new();
+        for &(p, _, e) in &evs {
+            if by_root(p, e) {
                 continue;
             }
+            if s.authorized(e) && s.apply(e) {
+                continue;
+            }
+            s.rejected += 1;
+            if matches!(e.body(), Body::MatchCancelled { .. }) {
+                late.push(e);
+            }
+        }
+        // Lời báo sai được xử lý sau lệnh xoá nên phải xét lại: trận còn treo vì bị báo sai thì chủ trận
+        // xoá lúc nào cũng được. Trận đó chưa tính ELO nên không số nào đổi.
+        for e in late {
             if !s.authorized(e) {
-                s.rejected += 1;
                 continue;
             }
-            if !s.apply(e) {
-                s.rejected += 1;
+            let Some(m) = e.body().match_id().and_then(|id| s.matches.get_mut(id)) else { continue };
+            if m.phase == Phase::Disputed && m.owner == e.author() {
+                m.cancelled = true;
+                recompute_phase(m);
+                s.rejected -= 1;
             }
         }
         s.settle_all();
         s
+    }
+
+    /// Chỉ tài khoản và bạn bè, bỏ qua trận: đủ cho `are_friends`, `may_enlist` mà không phải tính ELO.
+    pub fn build_friends<'a>(events: impl IntoIterator<Item = &'a Event>) -> State {
+        Self::build_stored(events.into_iter().filter(|e| phase_of(e) <= 1))
     }
 
     /// Khoá ký có được đại diện tài khoản tại thời điểm ký không.
@@ -667,7 +686,7 @@ pub fn valid_result(f: &Format, r: &MatchResult) -> bool {
     }
     for (i, &(a, b)) in r.games.iter().enumerate() {
         let (w, l) = if a > b { (a, b) } else { (b, a) };
-        let ok = w == f.cap && l == f.cap - 1
+        let ok = w == f.cap && l == f.cap.wrapping_sub(1)
             || (w >= f.points_to_win
                 && w <= f.cap
                 && w - l >= 2

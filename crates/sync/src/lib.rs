@@ -15,7 +15,7 @@ pub mod relay;
 #[cfg(not(target_arch = "wasm32"))]
 mod tcp;
 #[cfg(not(target_arch = "wasm32"))]
-pub use tcp::{serve, sync_with};
+pub use tcp::{serve, serve_shared, sync_shared, sync_with};
 
 use anyhow::{Result, anyhow, bail};
 use badminton_core::event::{Body, Event};
@@ -53,31 +53,54 @@ pub fn visible_to(s: &State, e: &Event, peer: &AccountId) -> bool {
     }
 }
 
+/// Những gì đưa lên kênh chung của nhóm: mọi thứ ít nhất một thành viên khác được xem. Việc riêng với
+/// người ngoài nhóm (ví dụ lời kết bạn) không đưa lên.
+pub fn offer(store: &Store, me: &AccountId, members: &[AccountId]) -> Result<Vec<Event>> {
+    let st = store.state()?;
+    Ok(store.events()?.into_iter().filter(|e| members.iter().any(|m| m != me && visible_to(&st, e, m))).collect())
+}
+
 /// Lưu những sự kiện nhận từ máy khác. Bỏ sự kiện sai chữ ký, và trận do người lạ tự ghi tên mình vào
 /// (một máy là lưu được trận nên phải chặn ở đây). Trả số sự kiện mới.
-pub fn accept(store: &mut Store, me: &AccountId, mut evs: Vec<Event>) -> Result<usize> {
+pub fn accept(store: &mut Store, me: &AccountId, evs: Vec<Event>) -> Result<usize> {
+    Ok(take(store, me, evs, None)?.0)
+}
+
+/// Như `accept`, trả thêm những trận chưa nhận vì chủ trận chưa phải bạn: lời kết bạn có thể tới sau
+/// (trạm trả mới nhất trước), nơi gọi giữ lại rồi thử lần nữa.
+/// `from`: máy đang nối thẳng. Máy của người không phải bạn thì chỉ được đưa sự kiện do bạn mình ký, để
+/// người lạ cùng WiFi không bịa được trận giữa hai người bạn của mình.
+/// Lỗi nghĩa là kho không ghi được (đầy, hỏng), không phải sự kiện sai.
+pub fn take(store: &mut Store, me: &AccountId, evs: Vec<Event>, from: Option<&AccountId>) -> Result<(usize, Vec<Event>)> {
     let mut new = 0;
-    // Bạn bè trước, để trận đi cùng lúc với lời kết bạn vẫn được nhận.
+    let mut held = Vec::new();
     let invites_me = |e: &Event| matches!(e.body(), Body::MatchCreated { invited, .. } if invited.contains(me) && e.author() != *me);
-    evs.sort_by_key(|e| invites_me(e));
+    let doubt = |e: &Event| invites_me(e) || from.is_some() && e.body().match_id().is_some();
+    // Bạn bè trước, để trận đi cùng lúc với lời kết bạn vẫn được nhận.
+    let (later, first): (Vec<Event>, Vec<Event>) = evs.into_iter().partition(doubt);
+    for e in first.iter().filter(|e| e.verify()) {
+        new += store.insert(e)? as usize;
+    }
     let mut st = None;
-    for e in &evs {
-        if store.has_event(&e.id)? {
+    for e in later {
+        if store.has_event(&e.id)? || !e.verify() {
             continue;
         }
-        if invites_me(e) {
-            if st.is_none() {
-                st = Some(State::build(store.events()?.iter()));
-            }
-            if !st.as_ref().is_some_and(|s| s.may_enlist(&e.author(), me, e.data.time_ms)) {
-                continue;
-            }
+        if st.is_none() {
+            st = Some(store.friends()?);
         }
-        if let Ok(true) = store.insert(e) {
-            new += 1;
+        let s = st.as_ref().expect("vừa đặt");
+        let known = |p: &AccountId| p == me || s.are_friends(me, p);
+        if from.is_some_and(|p| !known(p)) && !known(&e.author()) {
+            continue;
         }
+        if invites_me(&e) && !s.may_enlist(&e.author(), me, e.data.time_ms) {
+            held.push(e);
+            continue;
+        }
+        new += store.insert(&e)? as usize;
     }
-    Ok(new)
+    Ok((new, held))
 }
 
 /// Mã băm ảnh mà `peer` được phép nhận.
@@ -273,8 +296,7 @@ async fn exchange<L: Link, S: StoreAccess>(ch: &mut Channel<L>, store: &S, me: &
     for turn in 0..2 {
         let sending = (turn == 0) == initiator;
         if sending {
-            let all = store.with(|s| s.events())?;
-            let st = State::build(all.iter());
+            let (all, st) = store.with(|s| anyhow::Ok((s.events()?, s.state()?)))?;
             let offer: Vec<&Event> = all.iter().filter(|e| visible_to(&st, e, &peer)).collect();
             ch.send(&Msg::Inventory(offer.iter().map(|e| e.id.clone()).collect())).await?;
             let Msg::Want(want) = ch.recv().await? else { bail!("mong đợi Want") };
@@ -292,7 +314,7 @@ async fn exchange<L: Link, S: StoreAccess>(ch: &mut Channel<L>, store: &S, me: &
             }
             ch.send(&Msg::Want(want)).await?;
             let Msg::Events(evs) = ch.recv().await? else { bail!("mong đợi Events") };
-            rep.received_events += store.with(|s| accept(s, &me.account(), evs))?;
+            rep.received_events += store.with(|s| take(s, &me.account(), evs, Some(&peer)))?.0;
         }
     }
 
@@ -300,7 +322,7 @@ async fn exchange<L: Link, S: StoreAccess>(ch: &mut Channel<L>, store: &S, me: &
     for turn in 0..2 {
         let asking = (turn == 0) == initiator;
         if asking {
-            let st = State::build(store.with(|s| s.events())?.iter());
+            let st = store.with(|s| s.state())?;
             let need: Vec<String> =
                 visible_blobs(&st, &me.account()).into_iter().filter(|h| !store.with(|s| s.has_blob(h))).collect();
             ch.send(&Msg::BlobWant(need)).await?;
@@ -317,7 +339,7 @@ async fn exchange<L: Link, S: StoreAccess>(ch: &mut Channel<L>, store: &S, me: &
             }
         } else {
             let Msg::BlobWant(want) = ch.recv().await? else { bail!("mong đợi BlobWant") };
-            let st = State::build(store.with(|s| s.events())?.iter());
+            let st = store.with(|s| s.state())?;
             let allowed = visible_blobs(&st, &peer);
             for h in want.into_iter().filter(|h| allowed.contains(h) && store.with(|s| s.has_blob(h))) {
                 let data = store.with(|s| s.get_blob(&h))?;
@@ -606,5 +628,97 @@ mod tests {
             wait(&|| state(&sa).are_friends(&ia.account(), &ib.account()));
             stop.store(1, SeqCst);
         });
+    }
+
+    fn singles(owner: &Node, invited: Vec<AccountId>, owner_plays: bool, mid: &str) -> Vec<Body> {
+        let mut p = invited.clone();
+        if owner_plays {
+            p.insert(0, owner.id.account());
+        }
+        vec![
+            Body::MatchCreated { match_id: mid.into(), kind: Kind::Singles, ranked: true, mode: Mode::Referee, format: Format::bwf(Kind::Singles), invited, owner_plays },
+            Body::TeamsSet { match_id: mid.into(), team_a: vec![p[0]], team_b: vec![p[1]], first_server: Team::A, server_player: 0, receiver_player: 0 },
+            Body::MatchStarted { match_id: mid.into() },
+            Body::MatchFinished { match_id: mid.into(), result: MatchResult { games: vec![(21, 15), (21, 18)], winner: Team::A, rallies: None } },
+        ]
+    }
+
+    fn befriend(a: &mut Node, b: &mut Node) {
+        let e = [
+            a.store.append(&a.id, Body::FriendRequested { to: b.id.account() }).unwrap(),
+            b.store.append(&b.id, Body::FriendAccepted { from: a.id.account() }).unwrap(),
+        ];
+        for x in &e {
+            a.store.insert(x).unwrap();
+            b.store.insert(x).unwrap();
+        }
+    }
+
+    /// Người lạ cùng WiFi làm "trọng tài" một trận bịa giữa hai người bạn của mình: ELO bạn không được đổi.
+    #[test]
+    fn stranger_cannot_invent_a_match_between_my_friends() {
+        let (mut x, mut me, mut a, mut b) = (node("la"), node("minh"), node("ban1"), node("ban2"));
+        befriend(&mut me, &mut a);
+        befriend(&mut me, &mut b);
+        for body in singles(&x, vec![a.id.account(), b.id.account()], false, "gia") {
+            x.store.append(&x.id, body).unwrap();
+        }
+        // Máy kẻ lạ là bản app bị sửa nên gửi thẳng, không theo luật "chỉ gửi cái bên kia được xem".
+        let evs = x.store.events().unwrap();
+        take(&mut me.store, &me.id.account(), evs, Some(&x.id.account())).unwrap();
+        assert!(st(&me).ledger(&a.id.account(), Kind::Singles).is_empty());
+        // Trận do chính bạn mình ghi thì vẫn nhận như cũ.
+        befriend(&mut a, &mut b);
+        for body in singles(&a, vec![b.id.account()], true, "that") {
+            a.store.append(&a.id, body).unwrap();
+        }
+        sync(&mut a, &mut me);
+        assert_eq!(st(&me).ledger(&b.id.account(), Kind::Singles).len(), 1);
+    }
+
+    /// Đọc từ trạm là mới nhất trước: trận tới trước lời kết bạn của chủ trận thì không được mất.
+    #[test]
+    fn match_arriving_before_the_friendship_is_kept() {
+        let (mut a, mut b) = (node("som-a"), node("som-b"));
+        let me = b.id.account();
+        for body in singles(&a, vec![me], true, "m") {
+            a.store.append(&a.id, body).unwrap();
+        }
+        let game = a.store.events().unwrap();
+        let ask = a.store.append(&a.id, Body::FriendRequested { to: me }).unwrap();
+        let yes = b.store.append(&b.id, Body::FriendAccepted { from: a.id.account() }).unwrap();
+        let (_, held) = take(&mut b.store, &me, game, None).unwrap();
+        assert!(st(&b).matches.is_empty(), "chưa là bạn thì chưa nhận");
+        assert_eq!(held.len(), 1);
+        accept(&mut b.store, &me, vec![ask, yes].into_iter().chain(held).collect()).unwrap();
+        assert_eq!(st(&b).ledger(&me, Kind::Singles).len(), 1);
+    }
+
+    /// Hai máy cùng lúc nối vào nhau (cùng vừa lưu trận): không chờ nhau tới hết giờ, và trong lúc nối
+    /// giao diện vẫn đọc được kho.
+    #[test]
+    fn two_machines_calling_each_other_do_not_freeze() {
+        use std::sync::{Barrier, Mutex};
+        use std::time::{Duration, Instant};
+        let (a, b) = (node("goi-a"), node("goi-b"));
+        let (la, lb) = (TcpListener::bind("127.0.0.1:0").unwrap(), TcpListener::bind("127.0.0.1:0").unwrap());
+        let (aa, ab) = (la.local_addr().unwrap(), lb.local_addr().unwrap());
+        let (sa, sb) = (Shared(Mutex::new(a.store)), Shared(Mutex::new(b.store)));
+        let gate = Barrier::new(2);
+        let t = Instant::now();
+        std::thread::scope(|s| {
+            for (l, store, id, to) in [(la, &sa, &a.id, ab), (lb, &sb, &b.id, aa)] {
+                s.spawn(move || {
+                    let (tcp, _) = l.accept().unwrap();
+                    serve_shared(tcp, store, id).unwrap();
+                });
+                let gate = &gate;
+                s.spawn(move || {
+                    gate.wait();
+                    sync_shared(to, store, id).unwrap();
+                });
+            }
+        });
+        assert!(t.elapsed() < Duration::from_secs(5), "hai máy khoá nhau {:?}", t.elapsed());
     }
 }

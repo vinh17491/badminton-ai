@@ -3,10 +3,14 @@
 use anyhow::{Context, Result};
 use badminton_core::event::Event;
 use rusqlite::{Connection, OptionalExtension, params};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub struct Store {
     db: Connection,
+    /// Sự kiện đã đọc sẵn, kèm phiên bản dữ liệu của SQLite: cửa sổ app khác ghi vào thì đọc lại.
+    cache: RefCell<(i64, BTreeMap<String, Event>)>,
     dir: PathBuf,
 }
 
@@ -35,7 +39,7 @@ impl Store {
                 path TEXT NOT NULL
              );",
         )?;
-        Ok(Store { db, dir: dir.to_path_buf() })
+        Ok(Store { db, cache: RefCell::new((-1, BTreeMap::new())), dir: dir.to_path_buf() })
     }
 
     pub fn dir(&self) -> &Path {
@@ -69,29 +73,33 @@ impl Store {
     }
 
     pub(crate) fn put_event(&mut self, e: &Event) -> Result<bool> {
+        if self.has_event(&e.id)? {
+            return Ok(false);
+        }
         let n = self.db.execute(
-            "INSERT OR IGNORE INTO events (id, signer, seq, json) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT OR REPLACE INTO events (id, signer, seq, json) VALUES (?1, ?2, ?3, ?4)",
             params![e.id, e.data.signer.to_hex(), e.data.seq as i64, serde_json::to_string(e)?],
         )?;
+        self.cache.get_mut().1.insert(e.id.clone(), e.clone());
         Ok(n > 0)
     }
 
-    pub fn events(&self) -> Result<Vec<Event>> {
-        let mut st = self.db.prepare("SELECT json FROM events")?;
-        let rows = st.query_map([], |r| r.get::<_, String>(0))?;
-        let mut v = Vec::new();
-        for j in rows {
-            v.push(serde_json::from_str(&j?)?);
+    /// Mượn toàn bộ sự kiện. Dòng hỏng thì bỏ qua (coi như chưa có, máy khác gửi lại là lành).
+    pub(crate) fn with_events<R>(&self, f: impl FnOnce(&BTreeMap<String, Event>) -> R) -> Result<R> {
+        let ver: i64 = self.db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        if self.cache.borrow().0 != ver {
+            let mut st = self.db.prepare("SELECT json FROM events")?;
+            let mut rows = st.query([])?;
+            let mut all = BTreeMap::new();
+            while let Some(r) = rows.next()? {
+                let e = r.get_ref(0)?.as_str().ok().and_then(|j| serde_json::from_str::<Event>(j).ok());
+                if let Some(e) = e.filter(Event::intact) {
+                    all.insert(e.id.clone(), e);
+                }
+            }
+            *self.cache.borrow_mut() = (ver, all);
         }
-        Ok(v)
-    }
-
-    pub fn has_event(&self, id: &str) -> Result<bool> {
-        Ok(self.db.query_row("SELECT 1 FROM events WHERE id = ?1", [id], |_| Ok(())).optional()?.is_some())
-    }
-
-    pub fn event_count(&self) -> Result<usize> {
-        Ok(self.db.query_row("SELECT COUNT(*) FROM events", [], |r| r.get::<_, i64>(0))? as usize)
+        Ok(f(&self.cache.borrow().1))
     }
 
     // ---------- Ảnh (blob theo nội dung) ----------

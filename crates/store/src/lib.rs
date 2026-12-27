@@ -15,6 +15,7 @@ pub use web::Store;
 use anyhow::{Result, bail};
 use badminton_core::event::{self, Body, Event};
 use badminton_core::identity::{self, Identity, Keypair};
+use badminton_core::state::State;
 
 /// Phần chung, không phụ thuộc nơi lưu.
 impl Store {
@@ -61,7 +62,8 @@ impl Store {
         let root_only = matches!(body, Body::DeviceAdded { .. } | Body::DeviceRevoked { .. } | Body::AccountCreated { .. });
         let signer = if root_only { id.account() } else { id.device_id() };
         let seq = self.next_seq(&signer.to_hex())?;
-        let e = event::make(id, seq, body);
+        let time = self.with_events(|all| event::stamp(&id.account(), &body, all.values()))?;
+        let e = event::make_at(id, seq, time, body);
         self.insert(&e)?;
         Ok(e)
     }
@@ -72,6 +74,28 @@ impl Store {
             bail!("sự kiện {} sai chữ ký", &e.id[..8.min(e.id.len())]);
         }
         self.put_event(e)
+    }
+
+    pub fn events(&self) -> Result<Vec<Event>> {
+        self.with_events(|all| all.values().cloned().collect())
+    }
+
+    pub fn has_event(&self, id: &str) -> Result<bool> {
+        self.with_events(|all| all.contains_key(id))
+    }
+
+    pub fn event_count(&self) -> Result<usize> {
+        self.with_events(|all| all.len())
+    }
+
+    /// Trạng thái hiện tại. Sự kiện trong kho đã kiểm chữ ký lúc nhận nên không kiểm lại.
+    pub fn state(&self) -> Result<State> {
+        self.with_events(|all| State::build_stored(all.values()))
+    }
+
+    /// Chỉ quan hệ bạn bè, nhanh hơn `state` nhiều.
+    pub fn friends(&self) -> Result<State> {
+        self.with_events(|all| State::build_friends(all.values()))
     }
 
     /// Lưu blob nhận từ máy khác: chỉ nhận nếu nội dung khớp hash.
@@ -88,7 +112,6 @@ impl Store {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use badminton_core::state::State;
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("badminton-store-{name}-{}", std::process::id()));
@@ -135,5 +158,44 @@ mod tests {
         assert_eq!(s.get_blob(&h).unwrap(), b"hello");
         assert!(s.put_blob_checked(&h, b"evil").is_err());
         assert!(!s.has_blob("../../etc"));
+    }
+
+    /// Một dòng hỏng trong kho không được làm mất cả lịch sử.
+    #[test]
+    fn one_damaged_row_does_not_hide_the_rest() {
+        let d = tmp("hong");
+        let mut s = Store::open(&d).unwrap();
+        let id = s.create_identity(None, "Minh", "🏸", "laptop").unwrap();
+        let e = s.append(&id, Body::ProfileUpdated { name: "Tên mới".into(), avatar: "".into(), card: None }).unwrap();
+        drop(s);
+        let db = rusqlite::Connection::open(d.join("app.db")).unwrap();
+        db.execute("UPDATE events SET json = substr(json, 1, 40) WHERE id = ?1", [&e.id]).unwrap();
+        let mut s = Store::open(&d).unwrap();
+        let st = State::build(s.events().expect("vẫn đọc được phần lành").iter());
+        assert_eq!(st.name(&id.account()), "Minh");
+        // Coi như chưa có, nên máy khác gửi lại là lành.
+        assert!(!s.has_event(&e.id).unwrap());
+        assert!(s.insert(&e).unwrap());
+        drop(s);
+        let s = Store::open(&d).unwrap();
+        assert_eq!(State::build(s.events().unwrap().iter()).name(&id.account()), "Tên mới");
+    }
+
+    /// Đồng hồ từng chạy nhanh rồi được chỉnh lại: lần sửa sau vẫn phải thắng lần sửa trước.
+    #[test]
+    fn later_edit_wins_after_the_clock_was_fixed() {
+        let mut s = Store::open(&tmp("gio")).unwrap();
+        let id = s.create_identity(None, "Minh", "🏸", "laptop").unwrap();
+        let ahead = event::now_ms() + 86_400_000;
+        let old = Event::sign(
+            event::Unsigned { author: id.account(), signer: id.device_id(), seq: 9, time_ms: ahead, body: Body::ProfileUpdated { name: "Cũ".into(), avatar: "".into(), card: None } },
+            &id.device,
+        );
+        s.insert(&old).unwrap();
+        s.append(&id, Body::ProfileUpdated { name: "Mới".into(), avatar: "".into(), card: None }).unwrap();
+        assert_eq!(State::build(s.events().unwrap().iter()).name(&id.account()), "Mới");
+        // Trận đấu thì giữ đúng giờ máy: giờ lưu quyết định thứ tự ELO và hạn 24 giờ.
+        let e = s.append(&id, Body::MatchStarted { match_id: "m".into() }).unwrap();
+        assert!(e.data.time_ms < ahead);
     }
 }
