@@ -101,10 +101,20 @@ pub fn Art(k: &'static str, #[props(default)] class: &'static str) -> Element {
     rsx! { i { class: "art art-{k} {class}", "aria-hidden": "true" } }
 }
 
+/// Ảnh nền. `clip`: trên web, fx.js phát clip trận đấu thật cùng khoá (`assets/clips`) đè lên ảnh khi ô này
+/// đang hiện trên màn hình; `wide` lấy bản khổ rộng. Chưa tải xong, tắt chuyển động hay máy yếu thì còn ảnh.
 #[component]
-pub fn Bg(k: String) -> Element {
+pub fn Bg(k: String, #[props(default)] clip: bool, #[props(default)] wide: bool) -> Element {
     let p = photo(&k);
-    rsx! { div { class: "photo ph-{p.key}", "aria-hidden": "true" } }
+    let on = (clip && cfg!(target_arch = "wasm32")).then_some(p.key);
+    rsx! { div { class: "photo ph-{p.key}", "aria-hidden": "true", "data-clip": on, "data-wide": (on.is_some() && wide).then_some("1") } }
+}
+
+/// Thần tượng của người chơi: ảnh tròn và tên. Clip nền là cảnh trận đấu, không nhất thiết có đúng người này.
+#[component]
+pub fn Idol(k: String, #[props(default)] bare: bool) -> Element {
+    let p = photo(&k);
+    rsx! { span { class: if bare { "idol bare" } else { "idol" }, title: "Thần tượng: {p.name}", i { class: "ph-{p.key}" } if !bare { span { small { "Thần tượng" } "{p.name}" } } } }
 }
 
 // ───────────────────────── Chỉ số ─────────────────────────
@@ -305,7 +315,7 @@ pub fn SkillCard(p: AccountId) -> Element {
 
 /// Khối lớn đầu Sảnh và Hồ sơ: ảnh nền, tên, câu nói, hạng, thành tích.
 #[component]
-pub fn PlayerHero(p: AccountId) -> Element {
+pub fn PlayerHero(p: AccountId, #[props(default)] stage: bool, children: Element) -> Element {
     let c = ctx();
     let st = (c.st)();
     let me = backend::identity().map(|i| i.account()).unwrap_or(p);
@@ -322,12 +332,12 @@ pub fn PlayerHero(p: AccountId) -> Element {
     let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
     let title = persona(&tally(&st, &me, &p).axes()).map(|x| x.0);
     rsx! {
-        section { class: "hero {fr}", style: "--me:{ph.accent}",
+        section { class: if stage { "hero stage {fr}" } else { "hero {fr}" }, style: "--me:{ph.accent}",
             div { class: "hero-photo",
-                Bg { k: ph.key }
+                Bg { k: ph.key, clip: true, wide: stage }
                 i { class: "sweep", "aria-hidden": "true" }
                 div { class: "hero-top",
-                    span { class: "idol", Ic { n: "star" } "{ph.name}" }
+                    Idol { k: ph.key }
                     div { class: "seg mini",
                         button { class: if kind() == Kind::Singles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Singles), "Đơn" }
                         button { class: if kind() == Kind::Doubles { "on" } else { "" }, onclick: move |_| kind.set(Kind::Doubles), "Đôi" }
@@ -368,6 +378,7 @@ pub fn PlayerHero(p: AccountId) -> Element {
                 div { if s.recent.is_empty() { b { "–" } } else { Form { recent: s.recent.clone() } } span { "Gần đây" } }
             }
             }
+            {children}
         }
     }
 }
@@ -387,7 +398,7 @@ pub fn MiniCard(p: AccountId) -> Element {
     let (w, l) = crate::fun::duel(&list, &me, &p).score();
     rsx! {
         button { class: "minicard tilt {fr}", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
-            Bg { k: ph.key }
+            Bg { k: ph.key, clip: true }
             span { class: "mc-elo", "{best.rating}" small { "{label}" } }
             span { class: "mc-name", "{st.name(&p)}" if w + l > 0 { small { "Bạn {w}:{l}" } } }
         }
@@ -408,13 +419,13 @@ pub fn PlayerCard(p: AccountId) -> Element {
     let fr = crate::fun::frame(crate::fun::full_weeks(&st.feed(&me), &p));
     rsx! {
         button { class: "pcard tilt {fr}", style: "--me:{ph.accent}", onclick: move |_| c.go(Screen::Player(p)),
-            Bg { k: ph.key }
+            Bg { k: ph.key, clip: true }
             i { class: "glare", "aria-hidden": "true" }
             span { class: "pc-top",
                 span { class: "pc-elo", b { "data-n": "{best.rating}", "{best.rating}" } small { "{label}" } }
                 TierBadge { ix: tier_ix(best.rating, best.games), size: 66 }
             }
-            span { class: "pc-name", "{st.name(&p)}" }
+            span { class: "pc-name", Idol { k: ph.key, bare: true } "{st.name(&p)}" }
             span { class: "pc-foot",
                 if s.recent.is_empty() { span { "Chưa đánh trận nào" } }
                 else { Form { recent: s.recent.clone() } span { "Thắng {s.rate()}" } }
@@ -443,8 +454,12 @@ pub fn BannerPicker(value: Signal<String>) -> Element {
 pub fn Credits() -> Element {
     rsx! {
         details { class: "card small",
-            summary { Ic { n: "photo" } "Nguồn ảnh" }
+            summary { Ic { n: "photo" } "Nguồn ảnh và clip" }
             p { "Ảnh vận động viên và sân đấu lấy từ Wikimedia Commons theo giấy phép của từng ảnh, đã cắt khung. Các vận động viên không liên quan và không bảo trợ app này." }
+            p { "Clip ở banner: cảnh giải "
+                a { href: "https://commons.wikimedia.org/wiki/File:%E4%B8%AD%E5%9B%BD(%E7%A6%8F%E5%B7%9E)%E7%BE%BD%E6%AF%9B%E7%90%83%E5%85%AC%E5%BC%80%E8%B5%9B%E8%90%BD%E5%B9%95_%E4%B8%AD%E5%9B%BD%E9%80%89%E6%89%8B%E5%A4%BA%E5%A5%B3%E5%8D%95%E3%80%81%E6%B7%B7%E5%8F%8C%E4%B8%A4%E5%86%A0.webm", target: "_blank", rel: "noopener", "Fuzhou China Open 2019" }
+                " · 中国新闻网 (China News Service) · CC BY 3.0 · đã cắt khung, chỉnh màu, ghép pha và bỏ tiếng. Người trong clip không nhất thiết là thần tượng ghi trên banner."
+            }
             for p in PHOTOS.iter() {
                 p { key: "{p.key}", a { href: p.credit.2, target: "_blank", rel: "noopener", "{p.name}" } " · {p.credit.0} · {p.credit.1}" }
             }

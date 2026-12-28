@@ -9,6 +9,24 @@ Mỗi phiên thêm một mục **ở trên cùng**: ngày · đã làm · kết 
 
 ---
 
+## 2026-12-28 — Phiên 12 (banner clip trận đấu thật)
+**Đã làm**
+- D27: 11 clip banner cắt từ cảnh giải Fuzhou China Open 2019 (CC BY 3.0), khung cắt bám theo tay vợt, mỗi clip 7 đến 10 giây, ba cỡ. Công cụ: `tools/clip/highlight.py`.
+- Sảnh mở đầu bằng sân khấu phủ màn hình: clip, tên, hạng, ELO, nút Vào trận. Thêm ba lối vào Đánh đơn, Đánh đôi, Làm trọng tài, bấm là mở sẵn đúng kiểu trận.
+- Clip chạy ở: đăng nhập, lập trận, phòng chờ, đối đầu, bạn bè, cặp ăn ý, kình địch, bục xếp hạng, hồ sơ. Lịch sử đấu và dòng danh sách nhỏ vẫn là ảnh.
+- Chỉ phát ô đang hiện, tối đa 9 clip ở máy tính, 4 ở điện thoại. Cuộn mà giật thì tự còn một clip, vẫn giật thì sang chế độ nhẹ. Clip chỉ lưu vào máy khi đã xem.
+- `web/build.sh` kiểm tra cú pháp `fx.js`, `relay.js` trước khi build.
+
+**Test:** 130 pass, 4 bỏ qua. Trình duyệt, nhóm giả và trạm giả: 320, 390, 844 nằm ngang, 1440 px; trận đơn và đôi; đồng bộ, mất mạng, sửa, xoá; mất file clip; tắt Chuyển động; không lỗi console, không tràn ngang. Cuộn sảnh: máy thường 60 đến 81 hình/giây; giả lập CPU chậm 6 lần lúc đầu 10, tự chỉnh xong 48.
+
+**Lỗi tìm ra khi thử:** trùng tên biến trong `fx.js` làm app sập lúc mở; lớp tối che hạng và ELO; trùng tên lớp CSS `.way`; clip làm máy yếu cuộn giật. Đã sửa.
+
+**Còn dở / chưa kiểm chứng**
+- Điện thoại thật, nhất là clip tự phát trên iPhone khi bật Tiết kiệm pin (dự kiến hiện ảnh).
+- Chưa có video dùng lại được của phần lớn thần tượng trong nhóm.
+
+---
+
 ## 2026-12-28 — Phiên 11 (nâng cấp toàn bộ bản web, tạm dừng Android và iPhone)
 **Đã làm**
 - D26: dồn sức cho web. CI chỉ build Android và iPhone khi bấm chạy tay.

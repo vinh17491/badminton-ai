@@ -26,6 +26,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định `Tên#
 - **Repo:** https://github.com/vinh17491/badminton-ai (công khai). CI build APK Android, IPA iOS chưa ký, zip Windows → Release `latest-build`.
 - **Bản web cho điện thoại (phiên 5):** https://vinh17491.github.io/badminton-ai/ — không cần cài, không cần laptop. Xem [[Cài trên iPhone]].
 - **Ưu tiên hiện tại (D26): bản web.** Android và iPhone tạm dừng, chưa phát hành.
+- **Banner clip trận đấu thật (phiên 12, D27):** sảnh mở ra bằng clip phủ màn hình; thẻ, phòng đấu, đối đầu, xếp hạng, hồ sơ đều có clip chạy. Cắt bằng `tools/clip/highlight.py`.
 - **Nâng cấp toàn bộ bản web (phiên 11):** bảng điểm trọn màn, sảnh và hồ sơ nhiều số liệu hơn, tự lên bản mới, đồng bộ chắc hơn.
 - **Giao diện mới cho máy tính và điện thoại (phiên 10, D25):** menu trên và lưới nhiều cột ở máy tính, ảnh động 3D, bảng LED, hiệu ứng, icon đồng bộ thay khối thông báo.
 - **Một máy lo hết trận + tự đồng bộ qua Internet (phiên 9, D23, D24):** không quét mã, không bấm đồng ý. Chi tiết: [[LOCAL_FIRST]] mục 12.

@@ -205,7 +205,7 @@ pub fn RivalTile() -> Element {
         let near = st.friends_of(&me).into_iter().map(|p| (duel(&list, &me, &p).against.len(), p)).max().filter(|x| x.0 > 0);
         return rsx! {
             div { class: "rival none",
-                span { class: "half", Bg { k: backend::banner(&st, &me) } }
+                span { class: "half", Bg { k: backend::banner(&st, &me), clip: true } }
                 span { class: "half blank", "?" }
                 span { class: "rv-top", Ic { n: "fire" } "Kình địch" }
                 span { class: "rv-wait",
@@ -223,8 +223,8 @@ pub fn RivalTile() -> Element {
     };
     rsx! {
         button { class: "rival", onclick: move |_| c.go(Screen::Player(p)),
-            span { class: "half", Bg { k: backend::banner(&st, &me) } }
-            span { class: "half", Bg { k: backend::banner(&st, &p) } }
+            span { class: "half", Bg { k: backend::banner(&st, &me), clip: true } }
+            span { class: "half", Bg { k: backend::banner(&st, &p), clip: true } }
             span { class: "rv-top", Ic { n: "fire" } "Kình địch" }
             span { class: "rv-score", "{w}" i { ":" } "{l}" }
             span { class: "rv-name", "{st.name(&p)}" }
@@ -309,13 +309,14 @@ pub fn GroupBoard() -> Element {
             }
             section { class: "pairup",
                 if let Some(d) = duo {
-                    div { class: "duo-ph", for p in d.who { span { key: "{p}", Bg { k: backend::banner(&st, &p) } } } }
+                    div { class: "duo-ph", for p in d.who { span { key: "{p}", Bg { k: backend::banner(&st, &p), clip: true } } } }
                     div { class: "duo-t",
                         small { Ic { n: "handshake" } "Cặp ăn ý nhất" }
                         b { "{fmt::names(&st, &d.who)}" }
                         span { "Thắng {d.wins} trong {d.total} trận đánh cặp" }
                     }
                 } else {
+                    div { class: "duo-ph one", span { Bg { k: "shida", clip: true } } }
                     div { class: "duo-t",
                         small { Ic { n: "handshake" } "Cặp ăn ý nhất" }
                         b { "Chưa có cặp nào" }
@@ -355,6 +356,7 @@ pub fn ChaseCard(kind: Kind) -> Element {
         let alone = !board.is_empty() && board[0].0 == me;
         return rsx! {
             div { class: "chase",
+                Bg { k: "arena", clip: true }
                 small { Ic { n: "star" } "Mục tiêu của bạn" }
                 b { if alone { "Đang chờ đối thủ" } else { "Vào bảng xếp hạng" } }
                 p { if alone { "Bạn là người duy nhất đã đánh {name}." } else { "Đánh một trận {name} có xếp hạng là bạn có tên trên bảng." } }
@@ -366,7 +368,7 @@ pub fn ChaseCard(kind: Kind) -> Element {
     let o = x.other;
     rsx! {
         div { class: "chase",
-            Bg { k: backend::banner(&st, &o) }
+            Bg { k: backend::banner(&st, &o), clip: true }
             small { Ic { n: "star" } if x.place == 1 { "Bạn đang giữ ngôi đầu" } else { "Mục tiêu của bạn" } }
             b { if x.place == 1 { "Hơn {who} {x.gap} điểm" } else if x.gap == 0 { "Bằng điểm {who}" } else { "Vượt {who}: {x.gap} điểm" } }
             if kind == Kind::Singles {

@@ -31,6 +31,8 @@ Liên quan: [[00 Trang chủ]] · [[PLAN]]
 - [ ] **Gói sống động trên máy thật (D22):** iPhone có mở bảng chia sẻ sang Zalo không, có giọng đọc tiếng Việt không, có kêu khi gạt im lặng không (iOS thường tắt tiếng web); rung không chạy trên Safari. Bản cài (WebView) có thể không có bảng chia sẻ → lưu ảnh hoặc nhấn giữ ảnh.
 
 ## Chưa chốt
+- [ ] **Clip banner (D27):** giấy phép CC BY chỉ nói về bản quyền video, không cho quyền dùng hình ảnh vận động viên và logo nhà tài trợ trên sân để kinh doanh. **Trước khi thu phí phải thay hoặc xin phép**, như ảnh ở D21.
+- [ ] Chưa có video được phép dùng lại của Lin Dan, Lee Chong Wei, Axelsen, Shida, Yamaguchi, Tiến Minh; banner của họ đang dùng pha đấu của người khác. Nhóm tự quay video của mình thì thay được ngay.
 - [ ] **Ảnh vận động viên (D21):** giấy phép Creative Commons chỉ nói về bản quyền ảnh, không cho quyền dùng hình ảnh cá nhân để kinh doanh. App đang miễn phí và ghi rõ không được bảo trợ; **trước khi thu phí phải thay hoặc xin phép**. Riêng ảnh Nguyễn Tiến Minh do một cửa hàng đăng lên Commons, nguồn gốc chưa chắc chắn → nên thay khi có ảnh khác.
 - [ ] Admin có cần quyền thật không (ví dụ khoá thành viên, sửa trận)? Hiện chỉ là huy hiệu; cho quyền sửa trận/ELO là đổi luật A6, A8.
 - [ ] Trước khi dùng thật: đổi mật khẩu chung thành mật khẩu riêng từng người (sẽ ra tài khoản mới).

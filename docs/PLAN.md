@@ -39,6 +39,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | D24 | **Tự đồng bộ qua Internet, không quét mã** (chủ dự án: tự động, miễn phí, không đăng ký). Dùng 4 trạm chuyển tin Nostr công cộng, mọi thứ **mã hoá trước khi gửi**, trạm không đọc được. Dữ liệu gốc vẫn ở máy từng người; trạm mất thì máy nào còn sẽ gửi lại. Không dùng GitHub làm nơi nhận vì phải nhúng khoá ghi vào web công khai, ai cũng lấy được. Chỉ cho nhóm tài khoản tạo sẵn; không gửi ảnh, video. Nối WiFi/QR giữ làm dự phòng. Thay "chỉ trong WiFi" của D11. |
 | D25 | **Giao diện cho cả máy tính lẫn điện thoại, có chuyển động** (chủ dự án: "rất trống rỗng", "thiên về mobile"). Máy tính dùng hết chiều ngang, menu ở đầu trang; điện thoại giữ thanh dưới. Đồng bộ chỉ còn **một icon** ở góc phải trên (xanh: xong, vàng: đang gửi, đỏ: chờ mạng), không hiện khối thông báo. Ảnh động là **WebP tự dựng 3D** (`tools/art`), không lấy GIF trên mạng vì bản quyền. Bảng LED chỉ chạy tin có thật. Hiệu ứng chỉ dùng transform/opacity; máy chậm tự chuyển chế độ nhẹ, người dùng tắt hẳn được ở Hồ sơ → Chuyển động. |
 | D26 | **Dồn sức cho bản web, tạm dừng Android và iPhone** (chủ dự án: nhiều chức năng chưa hoàn thiện nên chưa phát hành bản cài; web dùng chung cho mọi máy). CI chỉ build Android, iPhone khi bấm chạy tay; bản sửa lỗi sập máy ảo vẫn giữ trong code. Làm lại khi chủ dự án bảo. |
+| D27 | **Banner là clip trận đấu thật, chạy lặp** (chủ dự án: muốn video highlight, không phải ảnh tĩnh làm cho động). Repo và web công khai nên chỉ dùng video **có giấy phép cho dùng lại**, không lấy clip từ TikTok, YouTube, Facebook của người khác (A13). Hiện cắt từ một video CC BY 3.0 về Fuzhou China Open 2019, nguồn ghi ở `apps/app/assets/clips/CREDITS.md` và trong Hồ sơ. Người trong clip không nhất thiết là thần tượng của người chơi: app hiện ảnh và tên thần tượng riêng. Máy yếu, chế độ tiết kiệm dữ liệu hoặc tắt Chuyển động thì hiện ảnh. |
 
 ## 3. Lộ trình
 
@@ -64,6 +65,7 @@ App cầu lông kiểu game, **không server**: tài khoản cố định, kết
 | G6 | Một máy lo hết trận (D23), tự đồng bộ qua Internet (D24) | ✅ Chạy thật 5 máy trên trình duyệt + bản Windows qua trạm thật · chưa thử điện thoại thật |
 | G7 | Bố cục máy tính + điện thoại, ảnh động 3D, bảng LED, icon đồng bộ (D25) | ✅ Chạy thật trên trình duyệt (320 đến 1440 px) và bản Windows · chưa xem trên điện thoại thật |
 | G8 | Nâng cấp toàn bộ bản web, đồng bộ chắc hơn, tự lên bản mới (phiên 11) | ✅ Chạy thật trên trình duyệt với trạm giả · chưa thử điện thoại thật |
+| G9 | Banner clip trận đấu thật, sảnh kiểu sân khấu, lối vào Đơn / Đôi / Trọng tài (D27) | ✅ Chạy thật trên trình duyệt ở cỡ máy tính và điện thoại · chưa xem trên điện thoại thật |
 | H | Nối bản web với bản cài (để laptop phân tích video của trận tạo trên web) | Chưa |
 | Sau | Quỹ đạo cầu (TrackNetV3), rally, cú đánh, AI gợi ý tỷ số, EXP, huy hiệu, giải đấu, kế hoạch tập luyện, QR kết bạn, mDNS/Bonjour cho iOS | Chưa |
 

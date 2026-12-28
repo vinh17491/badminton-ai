@@ -57,6 +57,69 @@
     requestAnimationFrame(f);
   }, left === 6 ? 5000 : 2500);
   if (!root.classList.contains("lite")) probe(6, 0);
+  // Clip banner: ô nào đang hiện thì phát, ưu tiên ô to, giới hạn số clip chạy cùng lúc cho máy đỡ nóng.
+  // Tải nguyên file rồi phát từ bộ nhớ: Safari không phát được video lấy qua service worker, và nhiều ô dùng chung một lần tải.
+  {
+  const files = new Map(), shown = new Map(), playing = new Map(), bad = new Map();
+  const load = (u) => {
+    if (!files.has(u)) files.set(u, fetch(u).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => URL.createObjectURL(new Blob([b], { type: "video/mp4" }))).catch((e) => { files.delete(u); throw e; }));
+    return files.get(u);
+  };
+  const halt = (e) => { const v = playing.get(e); if (v) { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); playing.delete(e); } };
+  const start = (e) => {
+    const w = e.clientWidth, k = e.dataset.clip, u = "clip/" + k + (e.dataset.wide && w > 760 ? "-w" : w * Math.min(devicePixelRatio, 2) > (innerWidth >= 1000 ? 300 : 440) ? "" : "-s") + ".mp4";
+    const old = playing.get(e);
+    if (old?.u === u) { if (old.paused && old.src) old.play().catch(() => {}); return; }
+    halt(e);
+    if (Date.now() - (bad.get(u) || 0) < 15e3) return; // vừa hỏng thì nghỉ, không thử lại dồn dập
+    const v = document.createElement("video");
+    v.u = u; v.muted = v.loop = v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", ""); v.disableRemotePlayback = true; v.tabIndex = -1; v.className = "clip";
+    playing.set(e, v);
+    load(u).then((src) => {
+      if (playing.get(e) !== v) return;
+      v.src = src; e.append(v);
+      v.addEventListener("playing", () => v.classList.add("on"), { once: true });
+      return v.play();
+    }).catch(() => { if (playing.get(e) === v) { bad.set(u, Date.now()); halt(e); } }); // tiết kiệm pin hoặc mất mạng: còn ảnh nền
+  };
+  // Cuộn mà giật (dưới khoảng 30 hình/giây): chỉ giữ một clip và cho nó nghỉ lúc đang cuộn. Vẫn giật thì sang chế độ nhẹ.
+  let ease = 0, roll = 0, before = 0, gaps = [], due;
+  const pulse = (t) => {
+    if (before) gaps.push(t - before);
+    before = t;
+    if (gaps.length >= 10) {
+      const mid = gaps.sort((a, b) => a - b)[5];
+      gaps = [];
+      if (mid > 34 && !still() && !root.classList.contains("lite")) { if (++ease > 3) { root.classList.add("lite"); mem(Date.now()); } plan(); }
+    }
+    if (performance.now() - roll < 180) return requestAnimationFrame(pulse);
+    roll = before = 0; if (gaps.length < 4) gaps = [];
+    if (ease) plan();
+  };
+  addEventListener("scroll", () => {
+    if (!roll && playing.size) requestAnimationFrame(pulse);
+    if (playing.size) roll = performance.now();
+    if (ease) for (const v of playing.values()) v.pause();
+  }, { passive: true });
+  const plan = () => { due ??= setTimeout(() => {
+    due = null;
+    for (const e of shown.keys()) if (!e.isConnected) shown.delete(e);
+    const max = still() || root.classList.contains("lite") || navigator.connection?.saveData ? 0 : ease ? 1 : innerWidth >= 1000 ? 9 : 4;
+    const want = [...shown].filter(([e, r]) => r > 0.12 && e.dataset.clip && e.clientHeight > 90).sort((a, b) => b[0].clientWidth * b[0].clientHeight * b[1] - a[0].clientWidth * a[0].clientHeight * a[1]).slice(0, max).map((x) => x[0]);
+    for (const e of [...playing.keys()]) if (!want.includes(e)) halt(e);
+    if (!(ease && roll)) want.forEach(start);
+  }, 120); };
+  const gate = window.IntersectionObserver && new IntersectionObserver((l) => { for (const x of l) x.isIntersecting ? shown.set(x.target, x.intersectionRatio) : shown.delete(x.target); plan(); }, { threshold: [0, 0.15, 0.5, 0.9] });
+  if (gate) {
+    const add = (n) => { if (n.nodeType !== 1) return; if (n.dataset.clip) gate.observe(n); n.querySelectorAll("[data-clip]").forEach((e) => gate.observe(e)); };
+    new MutationObserver((l) => { for (const m of l) m.type === "attributes" ? (m.target.dataset.clip ? gate.observe(m.target) : 0) : m.addedNodes.forEach(add); plan(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-clip"] });
+    add(document.body);
+    new MutationObserver(plan).observe(root, { attributes: true, attributeFilter: ["class"] });
+    document.addEventListener("click", () => setTimeout(plan, 200)); // nút Chuyển động
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) plan(); });
+    addEventListener("resize", plan);
+  }
+  }
   // Thẻ nghiêng theo chuột, chỉ khi có chuột thật.
   if (matchMedia("(hover: hover)").matches) {
     let cur;

@@ -97,3 +97,5 @@ button.primary.big, .hero + .primary { margin-top: 12px; }
 @media (min-width: 1000px) and (max-width: 1279px) { .elos { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; } .elos section + section { border: 0; margin: 0; padding: 0; } }
 @media (max-width: 520px) { .prow.rung > .photo { left: 62%; } .prow.rung::before { left: calc(62% - 1px); right: calc(11.4% + 67px); } }
 @media (max-width: 350px) { .pc-foot .form:not(:last-child) + span { display: none; } .pc-two span { padding-inline: 6px; } .h2h-head h3 { flex: 1 0 100%; } .tile.standing .art { width: 42px; height: 54px; } .seat b { font-size: 16px; } .fc-main b { font-size: 34px; } .prow.rung { gap: 8px; } .rung .rank { width: 38px; font-size: 23px; } .rung .who .emblem { display: none; } .rung-e { width: 96px; } .prow.rung > .photo { display: none; } .prow.rung::before { display: none; } .h2h-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } .h2h-row > .emblem { display: none; } .frame small { font-size: 12px; } }
+
+.pc-name { display: flex; align-items: center; justify-content: center; gap: 8px; } .step.ghost .photo { opacity: .45; } .step.ghost { isolation: isolate; }

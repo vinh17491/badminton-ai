@@ -9,13 +9,15 @@ if [ -z "${FAST:-}" ]; then
   export CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
   SLIM="--remove-name-section --remove-producers-section"
 fi
+# Hai file này chạy qua Function() lúc mở app: sai cú pháp là app sập, mà cargo không báo.
+for f in apps/app/src/fx.js apps/app/src/relay.js; do node -e 'new (async()=>{}).constructor("dioxus", require("fs").readFileSync(process.argv[1], "utf8"))' "$f"; done
 cargo build --release -p badminton-app --target wasm32-unknown-unknown --no-default-features --features web --target-dir target/web
 OUT=target/site
 rm -rf "$OUT"; mkdir -p "$OUT"
 wasm-bindgen --target web --no-typescript ${SLIM:-} --out-name app --out-dir "$OUT" target/web/wasm32-unknown-unknown/release/badminton-app.wasm
 cp web/manifest.webmanifest web/*.png "$OUT/"
 cp apps/app/assets/saira-latin-800.woff2 "$OUT/saira.woff2" # chữ của màn chờ
-mkdir -p "$OUT/photo" "$OUT/art"; cp apps/app/assets/photos/*.webp "$OUT/photo/"; cp apps/app/assets/art/*.webp "$OUT/art/"
+mkdir -p "$OUT/photo" "$OUT/art" "$OUT/clip"; cp apps/app/assets/clips/*.mp4 "$OUT/clip/"; cp apps/app/assets/photos/*.webp "$OUT/photo/"; cp apps/app/assets/art/*.webp "$OUT/art/"
 cd "$OUT"
 W=../../web
 VERSION=$( (find . -type f | sort | xargs cat; cat $W/index.html $W/sw.js) | sha256sum | cut -c1-16)

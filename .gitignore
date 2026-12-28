@@ -8,6 +8,8 @@
 /videos/
 *.mp4
 *.mov
+# Riêng clip banner: có giấy phép CC BY, nguồn ở assets/clips/CREDITS.md
+!/apps/app/assets/clips/*.mp4
 
 # Kết quả phân tích
 /out/

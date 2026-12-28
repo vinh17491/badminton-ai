@@ -34,25 +34,27 @@ pub fn Feed() -> Element {
     let own = st.accounts.get(&me).and_then(|a| a.card.skills).map(|s| s.map(Some));
     let played = feed.iter().filter(|m| game::won(m, &me).is_some()).count();
     let fresh = played == 0 && open.is_empty();
+    let alone = friends.is_empty();
     let mut more = use_signal(|| 0usize);
     let hidden = rest.len().saturating_sub(FULL + (more() + 1) * SLIM);
     let accent = card::photo(&backend::banner(&st, &me)).accent;
     rsx! {
+        div { class: "l-hero", PlayerHero { p: me, stage: true,
+            div { class: "st-go",
+                button { class: "primary cta", onclick: move |_| c.go(if alone { Screen::Friends } else { Screen::NewMatch }),
+                    if alone { Ic { n: "friends" } "Thêm bạn bè" } else { Ic { n: "play" } "Vào trận" }
+                }
+                button { class: "st-more", onclick: move |_| c.go(Screen::Profile), "Hồ sơ" }
+            }
+        } }
         Led {}
         if !open.is_empty() {
             div { class: "opens", for mid in open { OpenRow { key: "open{mid}", mid: mid.clone() } } }
         }
         if fresh { FirstMatch { friends: friends.clone() } }
+        if !alone { Arenas {} }
         div { class: "lobby",
-            div { class: "l-hero", PlayerHero { p: me } }
             div { class: "tiles", style: "--me:{accent}",
-                button { class: "tile play", onclick: move |_| c.go(Screen::NewMatch),
-                    Bg { k: "smash" }
-                    Art { k: "rally" }
-                    b { "Vào trận" }
-                    span { "Đơn hoặc đôi, xếp hạng hoặc giao hữu" }
-                    i { class: "go", Ic { n: "play" } }
-                }
                 button { class: "tile standing", onclick: move |_| c.go(Screen::Ranking),
                     Art { k: "trophy" }
                     if let Some(n) = place { span { class: "place", small { "#" } "{n}" } }
@@ -89,10 +91,32 @@ pub fn Feed() -> Element {
 const FULL: usize = 3;
 const SLIM: usize = 12;
 
+/// Ba lối vào sân, mỗi lối một clip: chọn là màn Lập trận mở sẵn đúng kiểu đó.
+#[component]
+fn Arenas() -> Element {
+    let c = ctx();
+    let ways = [
+        ("smash", "Đánh đơn", "Một đấu một, ELO riêng", (Kind::Singles, true)),
+        ("shida", "Đánh đôi", "App tự chia đội cân nhất", (Kind::Doubles, true)),
+        ("arena", "Làm trọng tài", "Bấm điểm cho người khác", (Kind::Singles, false)),
+    ];
+    rsx! {
+        section { class: "arenas",
+            for (k, t, sub, way) in ways {
+                button { key: "{t}", class: "lane", onclick: move |_| crate::ui_social::enter(c, way),
+                    Bg { k, clip: true }
+                    b { "{t}" }
+                    span { "{sub}" }
+                    i { class: "go", Ic { n: "play" } }
+                }
+            }
+        }
+    }
+}
+
 /// Lời mở màn cho người chưa đánh trận nào: đúng một việc nên làm trước.
 #[component]
 fn FirstMatch(friends: Vec<AccountId>) -> Element {
-    let c = ctx();
     let alone = friends.is_empty();
     let steps = [
         ("friends", if alone { "Kết bạn" } else { "Chọn đối thủ" }, if alone { "Trận đấu chỉ chọn được người trong danh sách bạn bè.".to_string() } else { format!("Nhóm có {} người đang chờ.", friends.len()) }),
@@ -103,9 +127,6 @@ fn FirstMatch(friends: Vec<AccountId>) -> Element {
         section { class: "first",
             div { class: "first-t",
                 h2 { "Trận đầu tiên của bạn" }
-                button { class: "primary cta", onclick: move |_| c.go(if alone { Screen::Friends } else { Screen::NewMatch }),
-                    if alone { Ic { n: "friends" } "Thêm bạn bè" } else { Ic { n: "play" } "Vào trận" }
-                }
             }
             ol { for (i, (icon, t, sub)) in steps.into_iter().enumerate() {
                 li { key: "{i}", class: if i == 0 { "now" }, span { class: "first-i", Ic { n: icon } } div { b { "{t}" } span { "{sub}" } } }

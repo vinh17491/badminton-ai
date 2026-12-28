@@ -60,7 +60,7 @@ pub fn Onboarding(done: Signal<bool>) -> Element {
     rsx! {
         div { class: "content gate",
             section { class: "splash",
-                Bg { k: "smash" }
+                Bg { k: "smash", clip: true }
                 Art { k: "rally" }
                 h1 { "Badminton " b { "AI" } }
                 p { "Lập kèo. Bấm điểm. Leo hạng." }
@@ -325,6 +325,13 @@ fn MedalShelf(p: AccountId) -> Element {
 
 /// Người được chọn sẵn khi bấm "Đấu với …" ở trang khác. Chỉ điền giúp, không gửi gì cho họ.
 static PRESET: GlobalSignal<Option<AccountId>> = Signal::global(|| None);
+/// Kiểu trận chọn sẵn từ sảnh: (nội dung, mình có chơi không).
+static WAY: GlobalSignal<Option<(Kind, bool)>> = Signal::global(|| None);
+
+pub fn enter(c: crate::Ctx, way: (Kind, bool)) {
+    *WAY.write() = Some(way);
+    c.go(Screen::NewMatch);
+}
 
 pub fn challenge(c: crate::Ctx, p: AccountId) {
     *PRESET.write() = Some(p);
@@ -336,13 +343,13 @@ pub fn NewMatch() -> Element {
     let c = ctx();
     let st = (c.st)();
     let Some(me) = backend::identity().map(|i| i.account()) else { return rsx! {} };
-    let mut kind = use_signal(|| Kind::Singles);
+    let mut kind = use_signal(|| WAY.peek().map_or(Kind::Singles, |w| w.0));
     let mut ranked = use_signal(|| true);
     let mut mode = use_signal(|| Mode::Referee);
-    let mut owner_plays = use_signal(|| true);
+    let mut owner_plays = use_signal(|| WAY.peek().is_none_or(|w| w.1));
     let friends = st.friends_of(&me);
     let mut picked = use_signal(|| PRESET.peek().filter(|p| st.are_friends(&me, p)).into_iter().collect::<Vec<AccountId>>());
-    use_effect(|| *PRESET.write() = None);
+    use_effect(|| { *PRESET.write() = None; *WAY.write() = None });
     // Cách chia đội người dùng tự chọn; chưa chọn thì lấy cách cân nhất.
     let mut split = use_signal(|| None::<usize>);
     let slots = badminton_core::state::Match::required_players(kind());
@@ -370,7 +377,7 @@ pub fn NewMatch() -> Element {
         div { class: "modes",
             for (k, title, sub, icon) in [(Kind::Singles, "Đánh đơn", "1 đấu 1", "user"), (Kind::Doubles, "Đánh đôi", "2 đấu 2", "friends")] {
                 button { key: "{title}", class: if kind() == k { "mode on" } else { "mode" }, "aria-pressed": kind() == k, onclick: move |_| { kind.set(k); reset() },
-                    Bg { k: if k == Kind::Singles { "smash" } else { "arena" } }
+                    Bg { k: if k == Kind::Singles { "smash" } else { "shida" }, clip: true }
                     Ic { n: icon }
                     b { "{title}" }
                     span { "{sub}" }
@@ -427,7 +434,7 @@ pub fn NewMatch() -> Element {
                                 split.set(None);
                                 fun::play("hit");
                             },
-                            Bg { k: backend::banner(&st, &f) }
+                            Bg { k: backend::banner(&st, &f), clip: true }
                             if on { span { class: "pk-on", Ic { n: "check" } } }
                             b { "{st.name(&f)}" }
                             small { "{h.rating}" if let Some(o) = odds { span { "Bạn {o}%" } } }
@@ -444,7 +451,7 @@ pub fn NewMatch() -> Element {
                 match s {
                     Some(p) => rsx! {
                         div { key: "{i}{p}", class: if !ok { "seat on" } else if i < half { "seat on ta" } else { "seat on tb" },
-                            Bg { k: backend::banner(&st, &p) }
+                            Bg { k: backend::banner(&st, &p), clip: true }
                             Who { p, size: 42, frame: "white" }
                             b { "{st.name(&p)}" }
                             span { class: "muted", if p == me { "Bạn · " } "{st.head(&p, kind(), &rules).rating}" }
@@ -550,14 +557,14 @@ pub fn Ranking() -> Element {
             for (n, x) in podium {
                 if let Some((p, r, g)) = x {
                     button { key: "{n}{p}", class: "step s{n}", onclick: move |_| c.go(Screen::Player(p)),
-                        Bg { k: backend::banner(&st, &p) }
+                        Bg { k: backend::banner(&st, &p), clip: true }
                         if n == 1 { Art { k: "trophy" } Ic { n: "crown" } }
                         Who { p, size: if n == 1 { 54 } else { 42 }, frame: "white" }
                         b { "{st.name(&p)}" }
                         span { class: "plinth", i { "{n}" } span { class: "num", "data-n": "{r}", "{r}" } span { class: "small", "{fmt::tier(r, g)}" } }
                     }
                 } else {
-                    div { key: "{n}", class: "step ghost s{n}", b { if board.is_empty() && n == 1 { "Ai mở màn?" } else { "Còn trống" } } span { class: "plinth", i { "{n}" } span { class: "small", "Chờ người" } } }
+                    div { key: "{n}", class: "step ghost s{n}", Bg { k: ["smash", "chenlong", "gade"][n - 1], clip: true } b { if board.is_empty() && n == 1 { "Ai mở màn?" } else { "Còn trống" } } span { class: "plinth", i { "{n}" } span { class: "small", "Chờ người" } } }
                 }
             }
         }
@@ -634,7 +641,21 @@ pub fn Profile() -> Element {
         button { class: "primary big", onclick: move |_| share_player(c, me), Ic { n: "share" } "Khoe thẻ của bạn" }
         }
         div { SkillCard { p: me } }
-        div { EloPanel { p: me } }
+        div { EloPanel { p: me }
+            if st.ledger(&me, Kind::Singles).is_empty() || st.ledger(&me, Kind::Doubles).is_empty() {
+                {
+                    let k = if st.ledger(&me, Kind::Singles).is_empty() { Kind::Singles } else { Kind::Doubles };
+                    rsx! {
+                        button { class: "lane first", onclick: move |_| enter(c, (k, true)),
+                            Bg { k: if k == Kind::Singles { "smash" } else { "shida" }, clip: true }
+                            b { "Mở đường ELO {fmt::kind(k).to_lowercase()}" }
+                            span { "Đánh một trận xếp hạng là có điểm đầu tiên." }
+                            i { class: "go", Ic { n: "play" } }
+                        }
+                    }
+                }
+            }
+        }
         }
         MedalShelf { p: me }
         div { class: "cols",

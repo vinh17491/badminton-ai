@@ -3,7 +3,7 @@ const VERSION = "bm-__VERSION__";
 const FILES = __FILES__;
 const SCOPE = new URL(self.registration.scope).pathname;
 // Ảnh nền và ảnh động nặng gần gấp ba phần lõi mà thiếu vẫn dùng được app: tải sau, khi app đã mở.
-const later = (p) => /^(photo|art)\//.test(p);
+const later = (p) => /^(photo|art|clip)\//.test(p);
 // Hai file phải cùng một bản: đúng địa chỉ trang đã tải để lấy lại từ bộ nhớ đệm, khỏi tải hai lần.
 const addr = (p) => (/^app(_bg)?\.\w+$/.test(p) ? `${p}?v=${VERSION.slice(3)}` : p);
 // Tên miền github.io dùng chung với trang khác: chỉ đụng vào bộ nhớ của app này (bản cũ đặt tên 16 chữ số).
@@ -56,6 +56,7 @@ self.addEventListener("message", (e) => {
   if (/^fill/.test(e.data)) e.waitUntil((async () => {
     const c = await caches.open(VERSION);
     for (const p of Object.keys(FILES).filter(later).sort().reverse()) {
+      if (p.startsWith("clip/")) continue; // clip nặng: chỉ cất cái nào đã xem
       if (e.data === "fill-light" && p.startsWith("art/")) continue;
       if (!(await c.match(p))) try { await get(c, p); } catch { return; }
     }

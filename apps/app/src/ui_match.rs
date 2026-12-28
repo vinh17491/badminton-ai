@@ -178,7 +178,7 @@ fn Arena(m: Rc<Match>, a: Vec<AccountId>, b: Vec<AccountId>, #[props(default)] s
                         let tag = match serve { Some((x, _)) if x == p => Some(("srv", "Giao cầu")), Some((_, y)) if y == p => Some(("rcv", "Nhận cầu")), _ => None };
                         rsx! {
                             div { key: "{p}", class: "vp", class: if onpick.is_some() { "click" }, onclick: move |_| if let Some(f) = onpick { f.call(p) },
-                                Bg { k: backend::banner(&st, &p) }
+                                Bg { k: backend::banner(&st, &p), clip: true }
                                 if let Some((cls, t)) = tag { span { class: "vtag {cls}", if cls == "srv" { Art { k: "shuttle" } } "{t}" } }
                                 Who { p, size: if ids.len() > 1 { 38 } else { 52 }, frame: "white" }
                                 b { "{st.name(&p)}" }
@@ -249,7 +249,7 @@ fn Versus(m: Rc<Match>) -> Element {
                         let h = st.head(&p, m.kind, &rules);
                         rsx! {
                             div { key: "{p}", class: "seat on",
-                                Bg { k: backend::banner(&st, &p) }
+                                Bg { k: backend::banner(&st, &p), clip: true }
                                 Who { p, size: 42, frame: "gold" }
                                 b { "{st.name(&p)}" }
                                 span { class: "muted", "{h.rating}" }
